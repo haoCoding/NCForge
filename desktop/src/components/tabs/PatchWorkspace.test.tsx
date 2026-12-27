@@ -27,7 +27,7 @@ vi.mock("../patch/OutRootField", () => ({ OutRootField: () => null }));
 vi.mock("../../hooks/useReleaseConnector", () => ({
   useReleaseConnector: () => ({
     envs: null, wait: { wait: null, cancel: () => {}, dismiss: () => {} },
-    submitZip: null, setSubmitZip: () => {}, recentEnv: "", setRecentEnv: () => {},
+    submitZip: null, setSubmitZip: () => {},
   }),
 }));
 

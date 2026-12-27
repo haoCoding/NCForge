@@ -29,6 +29,9 @@ const PROBE_CONNECT: Duration = Duration::from_secs(5);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 /// 错误信息里服务端原文最多保留的字符数（中间件的 HTML 错误页可能很长）。
 const DETAIL_CHARS: usize = 300;
+/// 发往一个环境的补丁包合计上限。参考实现的服务端请求超过 30MB 不读就拒，
+/// 客户端只会看到连接被重置；补丁包按 base64 发送，约放大到 4/3。
+pub const MAX_SUBMIT_BYTES: u64 = 21 * 1024 * 1024;
 
 /// 一个发版环境的连接参数。`secret` 是解密后的明文，只在内存里存在。
 pub struct Endpoint {
@@ -61,8 +64,6 @@ pub fn sign(secret: &str, user: &str, ts: &str, body: &[u8]) -> String {
 /// 一行补丁包。`data` 是 zip 原始字节，由命令层读盘后填入。
 pub struct ZipRow {
     pub filename: String,
-    /// 1 两套系统 / 2 仅主系统 / 3 仅副系统。
-    pub scope: u8,
     pub questionid: String,
     pub tester: String,
     pub note: String,
@@ -70,13 +71,12 @@ pub struct ZipRow {
 }
 
 /// 提交发版的请求体（没有 `action` 字段即为提交）。
-pub fn submit_body(memo: &str, restart: bool, rows: &[ZipRow]) -> Vec<u8> {
+pub fn submit_body(memo: &str, restart: bool, rows: &[&ZipRow]) -> Vec<u8> {
     let rows: Vec<serde_json::Value> = rows
         .iter()
         .map(|r| {
             serde_json::json!({
                 "filename": r.filename,
-                "scope": r.scope,
                 "questionid": r.questionid,
                 "tester": r.tester,
                 "vbnote": r.note,
@@ -89,11 +89,9 @@ pub fn submit_body(memo: &str, restart: bool, rows: &[ZipRow]) -> Vec<u8> {
         .into_bytes()
 }
 
-/// 重启测试环境：`target` 为 `all` / `sx`（主系统）/ `hh`（副系统），取值沿用现有服务端。
-pub fn restart_body(target: &str) -> Vec<u8> {
-    serde_json::json!({ "action": "restart", "target": target })
-        .to_string()
-        .into_bytes()
+/// 重启该环境（一个环境对应一套系统）。
+pub fn restart_body() -> Vec<u8> {
+    br#"{"action":"restart"}"#.to_vec()
 }
 
 /// 查当前用户最近 10 张发版单。
@@ -109,14 +107,9 @@ pub struct Reply {
     pub flag: String,
     #[serde(deserialize_with = "text")]
     pub msg: String,
-    /// `Y` = 主系统已发出重启命令。
+    /// `Y` = 该环境已发出重启命令。
     #[serde(deserialize_with = "text")]
     pub restarting: String,
-    /// `Y` = 副系统已发出重启命令，探活地址取 `hh_url`。
-    #[serde(deserialize_with = "text")]
-    pub hh_restarting: String,
-    #[serde(deserialize_with = "text")]
-    pub hh_url: String,
     #[serde(deserialize_with = "list")]
     pub bills: Vec<Bill>,
 }
@@ -137,7 +130,7 @@ pub struct Bill {
     pub rows: Vec<BillRow>,
 }
 
-/// 发版单的一行。`scope` / `state` 是服务端翻好的文字，原样显示。
+/// 发版单的一行。`state` 是服务端翻好的文字，原样显示。
 #[derive(Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 pub struct BillRow {
@@ -145,8 +138,6 @@ pub struct BillRow {
     pub crowno: String,
     #[serde(deserialize_with = "text")]
     pub files: String,
-    #[serde(deserialize_with = "text")]
-    pub scope: String,
     #[serde(deserialize_with = "text")]
     pub questionid: String,
     #[serde(deserialize_with = "text")]
@@ -205,29 +196,19 @@ fn clip(bytes: &[u8]) -> String {
     format!("{}…", text.chars().take(DETAIL_CHARS).collect::<String>())
 }
 
-/// 重启后要等的一个系统。
+/// 重启后要等的一个环境；`label` 是环境名称。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WaitTarget {
-    pub label: &'static str,
+    pub label: String,
     pub url: String,
 }
 
-/// 按返回里的重启标记算出要等哪些系统。副系统没给地址时无法探活，只好不等。
-pub fn wait_targets(env_url: &str, reply: &Reply) -> Vec<WaitTarget> {
-    let mut targets = Vec::new();
-    if reply.restarting == "Y" {
-        targets.push(WaitTarget {
-            label: "主系统",
-            url: service_url(env_url),
-        });
-    }
-    if reply.hh_restarting == "Y" && !reply.hh_url.trim().is_empty() {
-        targets.push(WaitTarget {
-            label: "副系统",
-            url: service_url(&reply.hh_url),
-        });
-    }
-    targets
+/// 返回里带了重启标记就等这个环境；探活地址就是它自己的服务地址。
+pub fn wait_target(name: &str, env_url: &str, reply: &Reply) -> Option<WaitTarget> {
+    (reply.restarting == "Y").then(|| WaitTarget {
+        label: name.to_string(),
+        url: service_url(env_url),
+    })
 }
 
 fn now_ms() -> String {
@@ -247,10 +228,11 @@ fn client(connect: Duration, total: Duration) -> Result<reqwest::Client, AppErro
 }
 
 fn network_error(url: &str, e: &reqwest::Error) -> AppError {
-    let (code, what) = if e.is_timeout() {
-        ("release.timeout", "等待发版服务返回超时")
-    } else if e.is_connect() {
+    // 先判建连：建连超时两个都为真，它意味着请求没发出去，提交时可以确定没有建单
+    let (code, what) = if e.is_connect() {
         ("release.unreachable", "连不上发版服务")
+    } else if e.is_timeout() {
+        ("release.timeout", "等待发版服务返回超时")
     } else {
         ("release.network", "与发版服务通信失败")
     };
@@ -324,31 +306,29 @@ mod tests {
     fn 提交请求体带齐字段且内容是_base64() {
         let rows = [ZipRow {
             filename: "7691_改造.zip".into(),
-            scope: 2,
             questionid: "7691".into(),
             tester: "李四".into(),
             note: "备注".into(),
             data: b"PK\x03\x04".to_vec(),
         }];
         let body: serde_json::Value =
-            serde_json::from_slice(&submit_body("说明", true, &rows)).unwrap();
+            serde_json::from_slice(&submit_body("说明", true, &[&rows[0]])).unwrap();
         assert_eq!(body["memo"], "说明");
         assert_eq!(body["restart"], true);
         assert!(body.get("action").is_none(), "提交不带 action");
         let row = &body["rows"][0];
         assert_eq!(row["filename"], "7691_改造.zip");
-        assert_eq!(row["scope"], 2);
+        assert!(
+            row.get("scope").is_none(),
+            "一个环境只对应一套系统，不再带部署范围"
+        );
         assert_eq!(row["vbnote"], "备注");
         assert_eq!(row["data"], "UEsDBA==");
     }
 
     #[test]
     fn 重启与查询请求体() {
-        let restart: serde_json::Value = serde_json::from_slice(&restart_body("hh")).unwrap();
-        assert_eq!(
-            restart,
-            serde_json::json!({ "action": "restart", "target": "hh" })
-        );
+        assert_eq!(restart_body(), br#"{"action":"restart"}"#, "不再带 target");
         assert_eq!(recent_body(), br#"{"action":"recent"}"#);
     }
 
@@ -394,28 +374,15 @@ mod tests {
 
     #[test]
     fn 按重启标记算等待目标() {
-        let reply = parse_reply(
-            200,
-            br#"{"flag":"Y","restarting":"Y","hhRestarting":"Y","hhUrl":"http://b:9090/"}"#,
-        )
-        .unwrap();
+        let reply = parse_reply(200, br#"{"flag":"Y","restarting":"Y"}"#).unwrap();
         assert_eq!(
-            wait_targets("http://a:8080", &reply),
-            vec![
-                WaitTarget {
-                    label: "主系统",
-                    url: "http://a:8080/service/patchtool".into()
-                },
-                WaitTarget {
-                    label: "副系统",
-                    url: "http://b:9090/service/patchtool".into()
-                },
-            ]
+            wait_target("测试A", "http://a:8080", &reply),
+            Some(WaitTarget {
+                label: "测试A".into(),
+                url: "http://a:8080/service/patchtool".into()
+            })
         );
-        let reply = parse_reply(200, br#"{"flag":"Y","hhRestarting":"Y"}"#).unwrap();
-        assert!(
-            wait_targets("http://a:8080", &reply).is_empty(),
-            "副系统没有地址就不等"
-        );
+        let reply = parse_reply(200, br#"{"flag":"Y","restarting":"N"}"#).unwrap();
+        assert_eq!(wait_target("测试A", "http://a:8080", &reply), None);
     }
 }

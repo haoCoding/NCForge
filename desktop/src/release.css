@@ -24,7 +24,9 @@ textarea.rl-control { min-height: 56px; resize: vertical; }
 
 .rl-panel { display: flex; flex-direction: column; min-height: 0; overflow: auto; }
 .rl-panel-head { display: flex; align-items: center; gap: var(--gap-control); padding: 6px 12px; border-bottom: 1px solid hsl(var(--border)); font-size: 12px; }
-.rl-panel-head .rl-control { width: 120px; }
+.rl-group-head { display: flex; align-items: center; gap: var(--gap-control); padding: 6px 12px; font-size: 12px; background: hsl(var(--secondary) / 0.6); border-bottom: 1px solid hsl(var(--border)); }
+.rl-group-head b { font-weight: 600; }
+.rl-modes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
 .rl-bill { border-bottom: 1px solid hsl(var(--border)); }
 .rl-bill-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 12px; font-size: 12px; text-align: start; background: none; border: 0; }
 .rl-bill-head:hover { background: hsl(var(--secondary)); }

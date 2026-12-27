@@ -27,7 +27,7 @@ import { useReleaseWait } from "../hooks/useReleaseWait";
 const event = (run: number, phase: WaitEvent["targets"][number]["phase"]): WaitEvent => ({
   run,
   elapsedMs: 1000,
-  targets: [{ label: "主系统", phase, doneMs: null }],
+  targets: [{ label: "测试A", phase, elapsedMs: 0, doneMs: null }],
   finished: false,
 });
 

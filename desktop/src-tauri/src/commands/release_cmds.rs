@@ -3,6 +3,7 @@
 //! 协议、签名与 HTTP 在 `release_client`，重启等待在 `release_wait`；这里只做取配置、
 //! 解密钥、读补丁包、改配置。密钥明文只在单次命令的内存里存在，不回给前端。
 
+use std::future::Future;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -10,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::app_error::AppError;
 use crate::config::{AppConfig, ReleaseEnvConfig};
-use crate::release_client::{self, Bill, Endpoint, Reply, ZipRow};
+use crate::release_client::{self, Bill, Endpoint, Reply, ZipRow, MAX_SUBMIT_BYTES};
 use crate::release_wait;
 use crate::state::AppState;
 use crate::svn_cred::secret;
@@ -30,8 +31,8 @@ pub struct ReleaseEnvView {
 #[serde(rename_all = "camelCase")]
 pub struct ReleaseEnvs {
     pub envs: Vec<ReleaseEnvView>,
-    /// 上次用过的环境；已被删掉时为 `None`。
-    pub active: Option<String>,
+    /// 上次提交选的是「按顺序发」。
+    pub serial: bool,
 }
 
 /// 新增或编辑一个环境。`id` 为空 = 新增；`secret` 为空 = 保留原来的密钥。
@@ -45,23 +46,29 @@ pub struct ReleaseEnvInput {
     pub secret: Option<String>,
 }
 
-/// 提交对话框的一行。
+/// 提交对话框的一行。`env_id` 是「部署到」选的环境，`None` = 所有环境。
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReleaseRowInput {
     pub path: String,
-    pub scope: u8,
+    pub env_id: Option<String>,
     pub questionid: String,
     pub tester: String,
     pub note: String,
 }
 
-/// 提交 / 重启的结果。`wait_run` 有值表示已开始等待重启，进度看 `release:wait` 事件。
+/// 一个环境的提交 / 重启结果。一个环境失败不影响其它环境，所以按环境各报各的。
+/// 发出了重启的环境已加进重启等待，进度看 `release:wait` 事件。
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ReleaseOutcome {
+pub struct ReleaseEnvResult {
+    pub env_id: String,
+    pub name: String,
+    pub ok: bool,
+    /// 成功时是服务端的回复，失败时是错误详情。
     pub msg: String,
-    pub wait_run: Option<u64>,
+    /// 失败但请求已到或可能已到服务端（除了连不上都算），单据可能已建好。
+    pub uncertain: bool,
 }
 
 fn view(cfg: &AppConfig) -> ReleaseEnvs {
@@ -76,11 +83,10 @@ fn view(cfg: &AppConfig) -> ReleaseEnvs {
             has_secret: e.secret_dpapi.is_some(),
         })
         .collect();
-    let active = cfg
-        .release_env_active
-        .clone()
-        .filter(|id| envs.iter().any(|e| &e.id == id));
-    ReleaseEnvs { envs, active }
+    ReleaseEnvs {
+        envs,
+        serial: cfg.release_send_serial,
+    }
 }
 
 /// 校验并规整输入：去空白、地址去掉末尾 `/` 和误粘的服务路径。返回 `(名称, 地址, 用户)`。
@@ -159,13 +165,30 @@ fn open_secret(env: &ReleaseEnvConfig) -> Result<String, AppError> {
     })
 }
 
-async fn endpoint(state: &AppState, env_id: &str) -> Result<Endpoint, AppError> {
-    let cfg = state.config.read().await;
-    let env = find_env(&cfg, env_id)?;
+fn endpoint_of(env: &ReleaseEnvConfig) -> Result<Endpoint, AppError> {
     Ok(Endpoint {
         url: env.url.clone(),
         user: env.user.clone(),
         secret: open_secret(env)?,
+    })
+}
+
+async fn endpoint(state: &AppState, env_id: &str) -> Result<Endpoint, AppError> {
+    endpoint_of(find_env(&*state.config.read().await, env_id)?)
+}
+
+/// 要发往的一个环境：密钥已解开。
+struct Target {
+    id: String,
+    name: String,
+    ep: Endpoint,
+}
+
+fn target_of(env: &ReleaseEnvConfig) -> Result<Target, AppError> {
+    Ok(Target {
+        id: env.id.clone(),
+        name: env.name.clone(),
+        ep: endpoint_of(env)?,
     })
 }
 
@@ -250,9 +273,6 @@ pub async fn release_env_delete(
         if let Some(pos) = cfg.release_envs.iter().position(|e| e.id == id) {
             removed = cfg.release_envs.remove(pos).secret_dpapi;
         }
-        if cfg.release_env_active.as_deref() == Some(id.as_str()) {
-            cfg.release_env_active = None;
-        }
         Ok(())
     })
     .await?;
@@ -288,35 +308,86 @@ pub async fn release_env_test(
     Ok(format!("连接正常，最近有 {} 张发版单", reply.bills.len()))
 }
 
-/// 读补丁包并校验行。在阻塞线程里跑：包可能有几十 MB。
-pub fn read_rows(rows: Vec<ReleaseRowInput>) -> Result<Vec<ZipRow>, AppError> {
+fn file_name(path: &str) -> String {
+    Path::new(path.trim())
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// 按每行的「部署到」分组：返回 `(环境下标, 行下标)`，按设置里的环境顺序，没有行的环境跳过。
+/// 选的环境已被删掉就报错，不能悄悄当成「所有环境」。
+pub fn plan(
+    envs: &[ReleaseEnvConfig],
+    rows: &[ReleaseRowInput],
+) -> Result<Vec<(usize, Vec<usize>)>, AppError> {
     if rows.is_empty() {
         return Err(AppError::input("release.noRows", "至少要有一个补丁包"));
     }
+    if envs.is_empty() {
+        return Err(AppError::input("release.noEnv", "请先到设置里添加发版环境"));
+    }
+    let gone = rows.iter().find(|r| {
+        r.env_id
+            .as_ref()
+            .is_some_and(|id| envs.iter().all(|e| &e.id != id))
+    });
+    if let Some(r) = gone {
+        return Err(AppError::input(
+            "release.envGone",
+            format!(
+                "补丁「{}」选的环境已经不存在，请重新选择「部署到」",
+                file_name(&r.path)
+            ),
+        ));
+    }
+    let groups: Vec<(usize, Vec<usize>)> = envs
+        .iter()
+        .enumerate()
+        .map(|(i, e)| {
+            let picked = rows
+                .iter()
+                .enumerate()
+                .filter(|(_, r)| r.env_id.as_ref().is_none_or(|id| id == &e.id))
+                .map(|(j, _)| j)
+                .collect();
+            (i, picked)
+        })
+        .filter(|(_, picked): &(usize, Vec<usize>)| !picked.is_empty())
+        .collect();
+    for (n, (a, _)) in groups.iter().enumerate() {
+        let same = groups[n + 1..]
+            .iter()
+            .find(|(b, _)| envs[*b].url.eq_ignore_ascii_case(&envs[*a].url));
+        if let Some((b, _)) = same {
+            return Err(AppError::input(
+                "release.envDuplicate",
+                format!(
+                    "环境「{}」和「{}」是同一个地址，同一个包会建两张发版单；请改「部署到」或删掉重复的环境",
+                    envs[*a].name, envs[*b].name
+                ),
+            ));
+        }
+    }
+    Ok(groups)
+}
+
+/// 读补丁包并校验行。在阻塞线程里跑：包可能有几十 MB。
+pub fn read_rows(rows: Vec<ReleaseRowInput>) -> Result<Vec<ZipRow>, AppError> {
     rows.into_iter()
         .map(|r| {
-            let path = Path::new(r.path.trim());
-            let filename = path
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
+            let filename = file_name(&r.path);
             if !filename.to_ascii_lowercase().ends_with(".zip") {
                 return Err(AppError::input(
                     "release.notZip",
                     format!("只能提交 zip 补丁包：{}", r.path),
                 ));
             }
-            if !(1..=3).contains(&r.scope) {
-                return Err(AppError::input(
-                    "release.scope",
-                    format!("请选择「{filename}」的部署范围"),
-                ));
-            }
+            let path = Path::new(r.path.trim());
             let data = std::fs::read(path)
                 .map_err(|e| AppError::io(&format!("读取补丁包 {}", path.display()), e))?;
             Ok(ZipRow {
                 filename,
-                scope: r.scope,
                 questionid: r.questionid.trim().to_string(),
                 tester: r.tester.trim().to_string(),
                 note: r.note.trim().to_string(),
@@ -326,69 +397,158 @@ pub fn read_rows(rows: Vec<ReleaseRowInput>) -> Result<Vec<ZipRow>, AppError> {
         .collect()
 }
 
-fn outcome(app: tauri::AppHandle, env_url: &str, reply: Reply) -> ReleaseOutcome {
-    let wait_run = release_wait::start(app, release_client::wait_targets(env_url, &reply));
-    ReleaseOutcome {
-        msg: reply.msg,
-        wait_run,
+/// 发往一个环境的包合计不能超过 [`MAX_SUBMIT_BYTES`]。
+pub fn check_size(name: &str, rows: &[&ZipRow]) -> Result<(), AppError> {
+    const MB: f64 = 1024.0 * 1024.0;
+    let total: u64 = rows.iter().map(|r| r.data.len() as u64).sum();
+    if total > MAX_SUBMIT_BYTES {
+        return Err(AppError::input(
+            "release.tooLarge",
+            format!(
+                "发往「{name}」的补丁包合计 {:.1} MB，超过 {} MB，请分几次提交",
+                total as f64 / MB,
+                MAX_SUBMIT_BYTES as f64 / MB
+            ),
+        ));
+    }
+    Ok(())
+}
+
+/// 收一个环境的回复：成功且发出了重启，就把它加进重启等待。
+fn settle(app: &tauri::AppHandle, t: &Target, reply: Result<Reply, AppError>) -> ReleaseEnvResult {
+    let (ok, msg, uncertain) = match reply {
+        Ok(reply) => {
+            if let Some(w) = release_client::wait_target(&t.name, &t.ep.url, &reply) {
+                release_wait::add(app, w);
+            }
+            (true, reply.msg, false)
+        }
+        // 只有连不上能确定没建单。`flag` 不是 Y 也不行：服务端可能在建单之后的审批、部署环节才失败。
+        Err(e) => {
+            let uncertain = e.code != "release.unreachable";
+            (false, e.detail, uncertain)
+        }
+    };
+    ReleaseEnvResult {
+        env_id: t.id.clone(),
+        name: t.name.clone(),
+        ok,
+        msg,
+        uncertain,
     }
 }
 
-/// 提交发版。服务端在测试环境会同步部署后才返回，所以超时给到 30 分钟。
+/// 等完所有环境：`serial` 时上一个回复了才发下一个，否则同时发。
+/// 收 `Vec` 而不是迭代器：带闭包的 `Map` 跨 await 持有时，编译器证不出命令的 future 是 `Send`（高阶生命周期的已知限制）。
+async fn run_all<F: Future<Output = ReleaseEnvResult>>(
+    sends: Vec<F>,
+    serial: bool,
+) -> Vec<ReleaseEnvResult> {
+    if !serial {
+        return futures_util::future::join_all(sends).await;
+    }
+    let mut out = Vec::new();
+    for send in sends {
+        out.push(send.await);
+    }
+    out
+}
+
+/// 提交发版：每个环境只发「部署到」选了它或「所有环境」的行。
+/// 环境、密钥、补丁包与大小全部校验通过才开始发，任何一项不过就一个都不发；
+/// 开始发之后按环境各报各的结果。服务端在测试环境会同步部署后才返回，所以超时给到 30 分钟。
 #[tauri::command]
 pub async fn release_submit(
     app: tauri::AppHandle,
     state: tauri::State<'_, Arc<AppState>>,
-    env_id: String,
     memo: String,
     restart: bool,
+    serial: bool,
     rows: Vec<ReleaseRowInput>,
-) -> Result<ReleaseOutcome, AppError> {
-    let ep = endpoint(&state, &env_id).await?;
-    let rows = tauri::async_runtime::spawn_blocking(move || read_rows(rows))
+) -> Result<Vec<ReleaseEnvResult>, AppError> {
+    let (groups, targets) = {
+        let cfg = state.config.read().await;
+        let groups = plan(&cfg.release_envs, &rows)?;
+        let targets = groups
+            .iter()
+            .map(|(i, _)| target_of(&cfg.release_envs[*i]))
+            .collect::<Result<Vec<_>, _>>()?;
+        (groups, targets)
+    };
+    let zips = tauri::async_runtime::spawn_blocking(move || read_rows(rows))
         .await
         .map_err(|e| {
             AppError::internal("release.task", format!("读取补丁包的后台任务异常退出：{e}"))
         })??;
-    let body = release_client::submit_body(memo.trim(), restart, &rows);
-    drop(rows);
-    let reply = release_client::call(&ep, body, release_client::SUBMIT_TIMEOUT).await?;
-    if state.config.read().await.release_env_active.as_deref() != Some(env_id.as_str()) {
-        // 记住环境只是方便：写不进配置不影响已经成功的提交。
+    let sends: Vec<(&Target, Vec<&ZipRow>)> = targets
+        .iter()
+        .zip(&groups)
+        .map(|(t, (_, picked))| (t, picked.iter().map(|&j| &zips[j]).collect()))
+        .collect();
+    for (t, rows) in &sends {
+        check_size(&t.name, rows)?;
+    }
+    let (app, memo) = (&app, memo.trim());
+    let results = run_all(
+        sends
+            .iter()
+            .map(|(t, rows)| async move {
+                let body = release_client::submit_body(memo, restart, rows);
+                let reply = release_client::call(&t.ep, body, release_client::SUBMIT_TIMEOUT).await;
+                settle(app, t, reply)
+            })
+            .collect(),
+        serial,
+    )
+    .await;
+    if state.config.read().await.release_send_serial != serial {
+        // 记住发送方式只是方便：写不进配置不影响已经发出的提交。
         if let Err(e) = save(&state, |cfg| {
-            cfg.release_env_active = Some(env_id.clone());
+            cfg.release_send_serial = serial;
             Ok(())
         })
         .await
         {
-            log::warn!("记住发版环境失败：{e}");
+            log::warn!("记住发版发送方式失败：{e}");
         }
     }
-    Ok(outcome(app, &ep.url, reply))
+    Ok(results)
 }
 
-/// 重启测试环境。是否允许由服务端决定（生产环境会拒绝），客户端不按环境名猜。
+/// 同时重启勾选的测试环境。是否允许由服务端决定（生产环境会拒绝），客户端不按环境名猜。
 #[tauri::command]
 pub async fn release_restart(
     app: tauri::AppHandle,
     state: tauri::State<'_, Arc<AppState>>,
-    env_id: String,
-    target: String,
-) -> Result<ReleaseOutcome, AppError> {
-    if !["all", "sx", "hh"].contains(&target.as_str()) {
-        return Err(AppError::input(
-            "release.target",
-            format!("不认识的重启范围：{target}"),
-        ));
+    env_ids: Vec<String>,
+) -> Result<Vec<ReleaseEnvResult>, AppError> {
+    if env_ids.is_empty() {
+        return Err(AppError::input("release.noEnv", "请勾选要重启的环境"));
     }
-    let ep = endpoint(&state, &env_id).await?;
-    let reply = release_client::call(
-        &ep,
-        release_client::restart_body(&target),
-        release_client::QUICK_TIMEOUT,
+    let targets = {
+        let cfg = state.config.read().await;
+        env_ids
+            .iter()
+            .map(|id| target_of(find_env(&cfg, id)?))
+            .collect::<Result<Vec<_>, _>>()?
+    };
+    let app = &app;
+    Ok(run_all(
+        targets
+            .iter()
+            .map(|t| async move {
+                let reply = release_client::call(
+                    &t.ep,
+                    release_client::restart_body(),
+                    release_client::QUICK_TIMEOUT,
+                )
+                .await;
+                settle(app, t, reply)
+            })
+            .collect(),
+        false,
     )
-    .await?;
-    Ok(outcome(app, &ep.url, reply))
+    .await)
 }
 
 /// 「最近发版」：当前用户最近 10 张发版单，只读。
@@ -496,30 +656,125 @@ mod tests {
         assert!(normalize(&input(Some("a"), "test", "http://h", "u"), &others).is_ok());
     }
 
-    #[test]
-    fn 行校验_至少一包_只收_zip_范围必选() {
-        assert_eq!(read_rows(vec![]).err().unwrap().code, "release.noRows");
-        let row = |path: &str, scope| ReleaseRowInput {
+    fn row(path: &str, env_id: Option<&str>) -> ReleaseRowInput {
+        ReleaseRowInput {
             path: path.into(),
-            scope,
+            env_id: env_id.map(str::to_string),
             questionid: String::new(),
             tester: String::new(),
             note: String::new(),
-        };
+        }
+    }
+
+    fn env_at(id: &str, url: &str) -> ReleaseEnvConfig {
+        ReleaseEnvConfig {
+            url: url.into(),
+            ..env(id, id)
+        }
+    }
+
+    #[test]
+    fn 按部署到分组_所有环境的行发往每个环境_没有行的环境跳过() {
+        let envs = [
+            env_at("a", "http://a"),
+            env_at("b", "http://b"),
+            env_at("c", "http://c"),
+        ];
+        let rows = [row("D:/p1.zip", None), row("D:/p2.zip", Some("b"))];
         assert_eq!(
-            read_rows(vec![row("D:/a.rar", 1)]).err().unwrap().code,
-            "release.notZip"
+            plan(&envs, &rows).unwrap(),
+            vec![(0, vec![0]), (1, vec![0, 1]), (2, vec![0])]
         );
+        let rows = [row("D:/p1.zip", Some("c")), row("D:/p2.zip", Some("a"))];
         assert_eq!(
-            read_rows(vec![row("D:/a.zip", 0)]).err().unwrap().code,
-            "release.scope"
+            plan(&envs, &rows).unwrap(),
+            vec![(0, vec![1]), (2, vec![0])],
+            "按设置里的环境顺序发"
+        );
+    }
+
+    #[test]
+    fn 分组校验_无行_无环境_选的环境已删_地址重复都一个不发() {
+        let envs = [env_at("a", "http://a"), env_at("b", "http://B")];
+        assert_eq!(plan(&envs, &[]).unwrap_err().code, "release.noRows");
+        assert_eq!(
+            plan(&[], &[row("D:/p.zip", None)]).unwrap_err().code,
+            "release.noEnv"
+        );
+        let gone = plan(&envs, &[row("D:/p.zip", Some("gone"))]).unwrap_err();
+        assert_eq!(gone.code, "release.envGone");
+        assert!(gone.detail.contains("p.zip"));
+        let same = [env_at("a", "http://h"), env_at("b", "http://H")];
+        assert_eq!(
+            plan(&same, &[row("D:/p.zip", None)]).unwrap_err().code,
+            "release.envDuplicate"
+        );
+        assert!(
+            plan(&same, &[row("D:/p.zip", Some("a"))]).is_ok(),
+            "只发其中一个就不会重复建单"
+        );
+    }
+
+    #[test]
+    fn 每个环境各自限制合计大小() {
+        let zip = |len: u64| ZipRow {
+            filename: "p.zip".into(),
+            questionid: String::new(),
+            tester: String::new(),
+            note: String::new(),
+            data: vec![0; len as usize],
+        };
+        let (half, rest) = (zip(MAX_SUBMIT_BYTES / 2), zip(MAX_SUBMIT_BYTES / 2 + 1));
+        assert!(check_size("A", &[&half]).is_ok());
+        assert!(check_size("A", &[&half, &zip(MAX_SUBMIT_BYTES / 2)]).is_ok());
+        let e = check_size("A", &[&half, &rest]).unwrap_err();
+        assert_eq!(e.code, "release.tooLarge");
+        assert!(e.detail.contains("「A」"));
+    }
+
+    #[tokio::test]
+    async fn 按顺序发等上一个回复_同时发一起开始_失败的不影响其它环境() {
+        let run = |serial| async move {
+            let lines = std::sync::Mutex::new(Vec::new());
+            let log = &lines;
+            let results = run_all(
+                ["a", "b"]
+                    .map(|id| async move {
+                        log.lock().unwrap().push(format!("开始{id}"));
+                        tokio::task::yield_now().await;
+                        log.lock().unwrap().push(format!("结束{id}"));
+                        ReleaseEnvResult {
+                            env_id: id.into(),
+                            name: id.into(),
+                            ok: id == "b",
+                            msg: String::new(),
+                            uncertain: false,
+                        }
+                    })
+                    .into(),
+                serial,
+            )
+            .await;
+            let oks: Vec<bool> = results.iter().map(|r| r.ok).collect();
+            assert_eq!(oks, [false, true], "a 失败了 b 照样发，结果按环境顺序");
+            lines.into_inner().unwrap().join(",")
+        };
+        assert_eq!(run(true).await, "开始a,结束a,开始b,结束b");
+        assert!(run(false).await.starts_with("开始a,开始b"));
+    }
+
+    #[test]
+    fn 行校验_只收_zip() {
+        assert_eq!(
+            read_rows(vec![row("D:/a.rar", None)]).err().unwrap().code,
+            "release.notZip"
         );
         let dir = crate::test_support::tmp("release-rows");
         let zip = dir.join("7691_改造.zip");
         std::fs::write(&zip, b"PK").unwrap();
         let rows = read_rows(vec![ReleaseRowInput {
             tester: " 李四 ".into(),
-            ..row(zip.to_str().unwrap(), 3)
+            ..row(zip.to_str().unwrap(), Some("a"))
         }])
         .unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
@@ -534,17 +789,17 @@ mod tests {
     }
 
     #[test]
-    fn 环境视图不带密文_已删环境不当当前() {
+    fn 环境视图不带密文_带上发送方式() {
         let cfg = AppConfig {
             release_envs: vec![ReleaseEnvConfig {
                 secret_dpapi: Some("密文".into()),
                 ..env("a", "测试")
             }],
-            release_env_active: Some("gone".into()),
+            release_send_serial: true,
             ..AppConfig::default()
         };
         let v = view(&cfg);
         assert!(v.envs[0].has_secret);
-        assert!(v.active.is_none());
+        assert!(v.serial);
     }
 }

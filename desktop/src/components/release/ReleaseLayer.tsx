@@ -12,8 +12,7 @@ export function ReleaseLayer({ release, onShowRecent }: { release: ReleaseConnec
   return <>
     <ReleaseWaitBanner wait={wait.wait} onCancel={wait.cancel} onDismiss={wait.dismiss} />
     {envs && submitZip && <ReleaseSubmitDialog key={submitZip} zipPath={submitZip} envs={envs} onClose={() => setSubmitZip(null)}
-      onShowRecent={(envId) => {
-        release.setRecentEnv(envId);
+      onShowRecent={() => {
         setSubmitZip(null);
         onShowRecent();
       }} />}
@@ -31,6 +30,5 @@ export function ReleaseRecentTab({ release }: { release: ReleaseConnector }) {
       errorToast("打开文件选择框", e);
     }
   };
-  return release.envs && <ReleaseRecentPanel envs={release.envs} envId={release.recentEnv} onEnvChange={release.setRecentEnv}
-    onPickZip={() => void pickZip()} />;
+  return release.envs && <ReleaseRecentPanel envs={release.envs} onPickZip={() => void pickZip()} />;
 }

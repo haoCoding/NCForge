@@ -244,9 +244,10 @@ pub struct AppConfig {
     /// 🔴 刻意不进 `config_io::ExportableConfig`：含个人密钥密文，地址也是团队内网。
     #[serde(default)]
     pub release_envs: Vec<ReleaseEnvConfig>,
-    /// 上次提交发版用的环境 id，对话框默认选它。
+    /// 上次提交发版选的是「按顺序发」（默认同时发往各环境）。
+    /// 老配置里的 `release_env_active` 已不再使用，读取时忽略。
     #[serde(default)]
-    pub release_env_active: Option<String>,
+    pub release_send_serial: bool,
 }
 
 /// 发版服务连接器的一个环境。协议见 `docs/发版服务连接器-协议说明-2026-12-23.md`。
@@ -473,7 +474,7 @@ impl Default for AppConfig {
             project_working_set: None,
             project_members: None,
             release_envs: Vec::new(),
-            release_env_active: None,
+            release_send_serial: false,
         }
     }
 }
@@ -586,7 +587,9 @@ mod tests {
     fn release_envs_default_empty_for_old_config() {
         let cfg: AppConfig = serde_json::from_str("{}").unwrap();
         assert!(cfg.release_envs.is_empty());
-        assert!(cfg.release_env_active.is_none());
+        assert!(!cfg.release_send_serial);
+        let old: AppConfig = serde_json::from_str(r#"{"release_env_active":"rel-1"}"#).unwrap();
+        assert!(!old.release_send_serial, "上一版写下的字段要能忽略掉");
     }
 
     /// 常驻 ecj worker 默认开；老配置文件里没有这个键时也必须是开——

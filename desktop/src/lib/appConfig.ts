@@ -132,7 +132,7 @@ export interface AppConfig {
   db_conns_init: boolean;
   /** 发版服务连接器的环境；`secretDpapi` 是脱敏后的占位值。前端用 `release_envs` 命令取，不读这里。 */
   release_envs: ReleaseEnvConfig[];
-  release_env_active: string | null;
+  release_send_serial: boolean;
 }
 
 /** 代码智能设置的局部更新。`lang_xmx_mb: 0` = 恢复默认；越界（512~4096 之外）后端会明确报错。 */

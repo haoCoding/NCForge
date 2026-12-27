@@ -8,7 +8,7 @@ export function ReleaseWaitBanner({ wait, onCancel, onDismiss }: {
   onDismiss: () => void;
 }) {
   if (!wait || wait.targets.every((t) => t.phase === "cancelled")) return null;
-  const texts = wait.targets.map((t) => waitText(t, wait.elapsedMs)).join(" · ");
+  const texts = wait.targets.map(waitText).join(" · ");
   if (!wait.finished) {
     return <div className="pk-banner" data-tone="warn" role="status">
       <Icon name="refresh" size={16} className="animate-spin" />

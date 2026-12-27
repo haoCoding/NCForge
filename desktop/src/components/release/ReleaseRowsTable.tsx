@@ -1,10 +1,11 @@
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
 import { baseName } from "../../lib/workspace";
-import { SCOPES, type ReleaseRow } from "../../lib/release";
+import { ALL_ENVS_LABEL, type ReleaseEnv, type ReleaseRow } from "../../lib/release";
 
-/** 提交对话框里的补丁包表。第一行是刚出的包，不能移除。 */
-export function ReleaseRowsTable({ rows, busy, onChange, onRemove, onAdd }: {
+/** 提交对话框里的补丁包表。第一行是刚出的包，不能移除；每行选部署到哪个环境。 */
+export function ReleaseRowsTable({ envs, rows, busy, onChange, onRemove, onAdd }: {
+  envs: ReleaseEnv[];
   rows: ReleaseRow[];
   busy: boolean;
   onChange: (index: number, patch: Partial<ReleaseRow>) => void;
@@ -15,12 +16,13 @@ export function ReleaseRowsTable({ rows, busy, onChange, onRemove, onAdd }: {
     <span>补丁包（{rows.length}）</span>
     <table className="rl-table">
       <colgroup><col /><col style={{ width: 116 }} /><col style={{ width: 92 }} /><col style={{ width: 84 }} /><col style={{ width: 130 }} /><col style={{ width: 32 }} /></colgroup>
-      <thead><tr><th>文件</th><th>范围</th><th>问题清单号</th><th>测试人</th><th>备注</th><th /></tr></thead>
+      <thead><tr><th>文件</th><th>部署到</th><th>问题清单号</th><th>测试人</th><th>备注</th><th /></tr></thead>
       <tbody>{rows.map((row, i) => <tr key={row.path}>
         <td className="rl-file" title={row.path}>{baseName(row.path)}</td>
-        <td><select className="rl-control" aria-label="部署范围" value={row.scope} disabled={busy}
-          onChange={(e) => onChange(i, { scope: Number(e.target.value) })}>
-          {SCOPES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+        <td><select className="rl-control" aria-label="部署到" value={row.envId ?? ""} disabled={busy}
+          onChange={(e) => onChange(i, { envId: e.target.value || null })}>
+          <option value="">{ALL_ENVS_LABEL}</option>
+          {envs.map((env) => <option key={env.id} value={env.id}>{env.name}</option>)}
         </select></td>
         <td><input className="rl-control" aria-label="问题清单号" value={row.questionid} disabled={busy} spellCheck={false}
           onChange={(e) => onChange(i, { questionid: e.target.value })} /></td>
