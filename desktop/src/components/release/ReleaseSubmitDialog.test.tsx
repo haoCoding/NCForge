@@ -21,6 +21,7 @@ vi.mock("../../lib/release", async (original) => ({
 }));
 
 import { ReleaseSubmitDialog } from "./ReleaseSubmitDialog";
+import { pickFile } from "../../lib/filePicker";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -65,6 +66,30 @@ describe("ReleaseSubmitDialog", () => {
     expect(text).toContain("补丁表格已保留");
     expect(target().value).toBe("");
     expect(button("提交")).toBeTruthy();
+  });
+
+  it("首包已发完时可移除，重试只提交失败环境的包", async () => {
+    const second = "D:/p/b.zip";
+    vi.mocked(pickFile).mockResolvedValueOnce(second);
+    mocks.submit.mockResolvedValueOnce([result("a", true, "已建单"), { ...result("b", false, "连不上"), uncertain: false }])
+      .mockResolvedValueOnce([result("b", true, "已建单")]);
+    await mount();
+    await act(async () => button("添加已有补丁包…")!.click());
+    const picks = document.querySelectorAll<HTMLSelectElement>('select[aria-label="部署到"]');
+    for (const [i, id] of ["a", "b"].entries()) {
+      await act(async () => {
+        picks[i].value = id;
+        picks[i].dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    }
+    const removeFirst = () => document.querySelector<HTMLButtonElement>('button[aria-label="移除 7691_改造_20261226.zip"]');
+    expect(removeFirst()).toBeNull();
+    await act(async () => button("提交")!.click());
+    expect(removeFirst()).not.toBeNull();
+    await act(async () => removeFirst()!.click());
+    expect(document.querySelector('button[aria-label^="移除 "]')).toBeNull();
+    await act(async () => button("提交")!.click());
+    expect(mocks.submit).toHaveBeenLastCalledWith("", false, false, [expect.objectContaining({ path: second, envId: "b" })]);
   });
 
   it("「部署到」选了某个环境就只发它，全部成功换成结果页", async () => {

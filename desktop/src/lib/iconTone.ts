@@ -61,6 +61,7 @@ export function objectSpec(otype: string | undefined): IconSpec {
 const PAGE_TONES: Record<string, IconTone> = {
   files: "blue",
   svn: "rose",
+  release: "green",
   db: "amber",
   meta: "violet",
   logs: "slate",

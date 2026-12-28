@@ -16,13 +16,16 @@ it("低频日志保留页面和原快捷键位置，主导航只显示常用工�
   try {
     act(() => root.render(<SideNav activeTab="logs" onNavigate={navigate} unreadCount={0} collapsed />));
     const nav = host.querySelector('nav[aria-label="主导航"]')!;
-    expect([...nav.querySelectorAll("button")].map(button => button.getAttribute("aria-label"))).toEqual(["代码", "版本控制", "数据库", "元数据", "日志排查 · Ctrl+4"]);
+    expect([...nav.querySelectorAll("button")].map(button => button.getAttribute("aria-label"))).toEqual(["代码", "版本控制", "补丁发版", "数据库", "元数据", "日志排查 · Ctrl+4"]);
+    const release = nav.querySelector<HTMLButtonElement>('[aria-label="补丁发版"]')!;
+    expect(release.textContent).toBe("发版");
+    act(() => release.click());
+    expect(navigate).toHaveBeenCalledWith("release");
     expect(nav.querySelector('[aria-label="日志排查 · Ctrl+4"]')).not.toBeNull();
     act(() => nav.querySelector<HTMLButtonElement>('[aria-label="日志排查 · Ctrl+4"]')!.click());
     expect(navigate).toHaveBeenCalledWith("logs");
-    expect(WORKSPACE_NAV[3]).toMatchObject({ key: "logs", showInRail: false });
-    // 元数据追加在数组末尾（rail 上紧跟数据库），旧快捷键位因此不动
-    expect(WORKSPACE_NAV[4]).toMatchObject({ key: "meta" });
+    expect(WORKSPACE_NAV[4]).toMatchObject({ key: "logs", showInRail: false, hotkey: 4 });
+    expect(WORKSPACE_NAV[5]).toMatchObject({ key: "meta", hotkey: 6 });
     act(() => host.querySelector<HTMLButtonElement>('[aria-label="数据库"]')!.click());
     expect(navigate).toHaveBeenLastCalledWith("db");
   } finally { act(() => root.unmount()); host.remove(); }

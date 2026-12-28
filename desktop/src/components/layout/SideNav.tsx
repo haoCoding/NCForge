@@ -141,7 +141,7 @@ function SideNavImpl({
             onClick={() => onNavigate(item.key)}
           >
             <Icon name={item.icon} tone={pageTone(item.key)} size={collapsed ? 20 : 16} className="app-side-icon" />
-            <span className="app-side-label">{collapsed && item.key === "svn" ? "版本" : collapsed && item.key === "logs" ? "日志" : item.label}</span>
+            <span className="app-side-label">{collapsed && item.key === "release" ? "发版" : collapsed && item.key === "svn" ? "版本" : collapsed && item.key === "logs" ? "日志" : item.label}</span>
           </button>
         ))}
       {/* 「更多」与常用项同属主导航 landmark；隐藏页在这里露出并带 Ctrl+N，

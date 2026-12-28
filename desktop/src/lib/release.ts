@@ -93,6 +93,7 @@ export function releaseResultLine(r: ReleaseEnvResult): string {
   return r.uncertain ? `${failed}（单据可能已建好，请先刷新最近发版再决定是否重发）` : failed;
 }
 
+export const releasePickZips = (directory: string | null) => invoke<string[]>("release_pick_zips", { directory });
 export const releaseEnvs = () => invoke<ReleaseEnvs>("release_envs");
 export const releaseEnvSave = (input: ReleaseEnvInput) => invoke<ReleaseEnvs>("release_env_save", { input });
 export const releaseEnvDelete = (id: string) => invoke<ReleaseEnvs>("release_env_delete", { id });

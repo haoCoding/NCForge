@@ -96,6 +96,7 @@ pub struct WaitEvent {
 struct Watched {
     label: String,
     url: String,
+    generation: u64,
     started: Instant,
     phase: Phase,
     done_ms: Option<u64>,
@@ -106,6 +107,7 @@ impl Watched {
         Watched {
             label: target.label,
             url: target.url,
+            generation: 0,
             started,
             phase: Phase::Waiting,
             done_ms: None,
@@ -143,19 +145,27 @@ impl Run {
     }
 
     /// 加入一个环境。同一环境又发了一次重启就原位换成新的从头等：不然横幅里会出现两个它，
-    /// 旧的「没停止」还会让这一轮显示失败。原位替换不改下标，正在进行的探测结果仍对得上。
+    /// 旧的「没停止」还会让这一轮显示失败。复用下标时递增代数，防止旧探测结果被算进新重启。
     fn join(&mut self, target: WaitTarget, now: Instant) {
         let fresh = Watched::new(target, now);
         match self.items.iter_mut().find(|w| w.url == fresh.url) {
-            Some(old) => *old = fresh,
+            Some(old) => {
+                *old = Watched {
+                    generation: old.generation + 1,
+                    ..fresh
+                }
+            }
             None => self.items.push(fresh),
         }
     }
 
-    /// 收一轮探测结果（`(下标, 是否在线)`），每个目标按自己的起点计时。返回是否全部到终态。
-    fn step(&mut self, results: &[(usize, bool)], now: Instant) -> bool {
-        for &(i, up) in results {
+    /// 收一轮探测结果（`(下标, 代数, 是否在线)`），每个目标按自己的起点计时。返回是否全部到终态。
+    fn step(&mut self, results: &[(usize, u64, bool)], now: Instant) -> bool {
+        for &(i, generation, up) in results {
             let w = &mut self.items[i];
+            if w.generation != generation {
+                continue;
+            }
             let elapsed = now - w.started;
             w.phase = next(w.phase, up, elapsed);
             if w.phase.done() && w.done_ms.is_none() {
@@ -253,12 +263,12 @@ async fn watch(app: AppHandle, run: u64) {
             return finish(&app, run);
         }
         let Some(pending) = with_run(run, |r| {
-            let pending: Vec<(usize, String)> = r
+            let pending: Vec<_> = r
                 .items
                 .iter()
                 .enumerate()
                 .filter(|(_, w)| !w.phase.done())
-                .map(|(i, w)| (i, w.url.clone()))
+                .map(|(i, w)| (i, w.generation, w.url.clone()))
                 .collect();
             (pending, false)
         }) else {
@@ -267,7 +277,7 @@ async fn watch(app: AppHandle, run: u64) {
         let probes = futures_util::future::join_all(
             pending
                 .iter()
-                .map(|(_, url)| release_client::is_up(&client, url)),
+                .map(|(_, _, url)| release_client::is_up(&client, url)),
         );
         let woken = wake().notified();
         tokio::pin!(woken);
@@ -279,7 +289,11 @@ async fn watch(app: AppHandle, run: u64) {
             ups = probes => ups,
             _ = woken => return finish(&app, run),
         };
-        let results: Vec<(usize, bool)> = pending.iter().map(|(i, _)| *i).zip(ups).collect();
+        let results: Vec<_> = pending
+            .into_iter()
+            .zip(ups)
+            .map(|((i, generation, _), up)| (i, generation, up))
+            .collect();
         let Some((event, finished)) = with_run(run, |r| {
             let now = Instant::now();
             let finished = r.step(&results, now);
@@ -429,26 +443,45 @@ mod tests {
             started: t0,
             items: vec![Watched::new(target("a"), t0)],
         };
-        assert!(!run.step(&[(0, false)], t0 + S(6)));
+        assert!(!run.step(&[(0, 0, false)], t0 + S(6)));
         // 按顺序发：B 部署了 5 分钟才回复，此时 A 还没起来；B 从这一刻起单独计时。
         run.join(target("b"), t0 + S(300));
-        assert!(!run.step(&[(0, false), (1, true)], t0 + S(303)));
+        assert!(!run.step(&[(0, 0, false), (1, 0, true)], t0 + S(303)));
         assert_eq!(
             run.items[1].phase,
             Phase::Waiting,
             "B 只等了 3 秒，不能按本轮已过 5 分钟判「没停止」"
         );
-        assert!(!run.step(&[(0, true), (1, false)], t0 + S(350)));
+        assert!(!run.step(&[(0, 0, true), (1, 0, false)], t0 + S(350)));
         assert_eq!(
             (run.items[0].phase, run.items[1].phase),
             (Phase::Up, Phase::Down)
         );
-        assert!(run.step(&[(1, true)], t0 + S(400)), "两个都到终态才结束");
+        assert!(run.step(&[(1, 0, true)], t0 + S(400)), "两个都到终态才结束");
         let event = run.event(t0 + S(400), true);
         assert_eq!(event.targets[0].done_ms, Some(350_000));
         assert_eq!(event.targets[1].done_ms, Some(100_000), "B 从加入算起");
         assert_eq!(event.targets[1].elapsed_ms, 100_000);
         assert_eq!(event.elapsed_ms, 400_000);
+    }
+
+    #[test]
+    fn 再次重启时丢弃旧探测_同批其它环境照常更新() {
+        let t0 = Instant::now();
+        let mut run = Run {
+            id: 1,
+            started: t0,
+            items: vec![Watched::new(target("a"), t0), Watched::new(target("b"), t0)],
+        };
+        let pending = [(0, 0, false), (1, 0, false)];
+        run.join(target("a"), t0 + S(10));
+        assert!(!run.step(&pending, t0 + S(11)));
+        assert_eq!(run.items[0].phase, Phase::Waiting);
+        assert_eq!(run.items[1].phase, Phase::Down);
+        assert!(!run.step(&[(0, 1, true), (1, 0, true)], t0 + S(14)));
+        assert_eq!(run.items[0].phase, Phase::Waiting);
+        assert!(!run.step(&[(0, 1, false)], t0 + S(17)));
+        assert!(run.step(&[(0, 1, true)], t0 + S(20)));
     }
 
     #[test]
@@ -460,7 +493,7 @@ mod tests {
             items: vec![Watched::new(target("a"), t0)],
         };
         run.join(target("b"), t0);
-        assert!(!run.step(&[(0, true), (1, false)], t0 + S(121)));
+        assert!(!run.step(&[(0, 0, true), (1, 0, false)], t0 + S(121)));
         assert_eq!(run.items[0].phase, Phase::NotDown, "A 第一次重启没停下来");
         run.join(target("a"), t0 + S(130));
         assert_eq!(run.items.len(), 2);

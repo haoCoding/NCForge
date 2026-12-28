@@ -74,7 +74,7 @@ export function ReleaseSubmitDialog({ zipPath, envs, onClose, onShowRecent }: {
       <div className="rl-foot"><Button variant="outline" onClick={onShowRecent}>查看最近发版</Button><Button onClick={onClose}>关闭</Button></div>
     </> : <>
       <div className="rl-form">
-        <ReleaseRowsTable envs={envs.envs} rows={rows} busy={busy} onAdd={() => void addZip()}
+        <ReleaseRowsTable envs={envs.envs} rows={rows} busy={busy} retrying={results !== null} onAdd={() => void addZip()}
           onChange={(i, patch) => setRows((prev) => prev.map((r, j) => (j === i ? { ...r, ...patch } : r)))}
           onRemove={(i) => setRows((prev) => prev.filter((_, j) => j !== i))} />
         <label className="rl-field"><span>发版说明</span>

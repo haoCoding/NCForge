@@ -355,21 +355,34 @@ pub fn plan(
         })
         .filter(|(_, picked): &(usize, Vec<usize>)| !picked.is_empty())
         .collect();
-    for (n, (a, _)) in groups.iter().enumerate() {
-        let same = groups[n + 1..]
-            .iter()
-            .find(|(b, _)| envs[*b].url.eq_ignore_ascii_case(&envs[*a].url));
-        if let Some((b, _)) = same {
+    check_endpoints(groups.iter().map(|(i, _)| &envs[*i]))?;
+    Ok(groups)
+}
+
+/// 按实际请求的 URL 去重，统一主机大小写和默认端口，同时保留路径的大小写。
+fn check_endpoints<'a>(
+    envs: impl IntoIterator<Item = &'a ReleaseEnvConfig>,
+) -> Result<(), AppError> {
+    let mut seen = std::collections::HashMap::new();
+    for env in envs {
+        let mut url = url::Url::parse(&release_client::service_url(&env.url)).map_err(|_| {
+            AppError::input(
+                "release.envUrl",
+                format!("环境「{}」的服务地址无效", env.name),
+            )
+        })?;
+        url.set_fragment(None);
+        if let Some(other) = seen.insert(url, &env.name) {
             return Err(AppError::input(
                 "release.envDuplicate",
                 format!(
-                    "环境「{}」和「{}」是同一个地址，同一个包会建两张发版单；请改「部署到」或删掉重复的环境",
-                    envs[*a].name, envs[*b].name
+                    "环境「{other}」和「{}」指向同一服务地址，请只选择其中一个环境",
+                    env.name
                 ),
             ));
         }
     }
-    Ok(groups)
+    Ok(())
 }
 
 /// 读补丁包并校验行。在阻塞线程里跑：包可能有几十 MB。
@@ -515,6 +528,18 @@ pub async fn release_submit(
     Ok(results)
 }
 
+fn restart_targets(cfg: &AppConfig, ids: &[String]) -> Result<Vec<Target>, AppError> {
+    if ids.is_empty() {
+        return Err(AppError::input("release.noEnv", "请勾选要重启的环境"));
+    }
+    let envs = ids
+        .iter()
+        .map(|id| find_env(cfg, id))
+        .collect::<Result<Vec<_>, _>>()?;
+    check_endpoints(envs.iter().copied())?;
+    envs.into_iter().map(target_of).collect()
+}
+
 /// 同时重启勾选的测试环境。是否允许由服务端决定（生产环境会拒绝），客户端不按环境名猜。
 #[tauri::command]
 pub async fn release_restart(
@@ -522,16 +547,7 @@ pub async fn release_restart(
     state: tauri::State<'_, Arc<AppState>>,
     env_ids: Vec<String>,
 ) -> Result<Vec<ReleaseEnvResult>, AppError> {
-    if env_ids.is_empty() {
-        return Err(AppError::input("release.noEnv", "请勾选要重启的环境"));
-    }
-    let targets = {
-        let cfg = state.config.read().await;
-        env_ids
-            .iter()
-            .map(|id| target_of(find_env(&cfg, id)?))
-            .collect::<Result<Vec<_>, _>>()?
-    };
+    let targets = restart_targets(&*state.config.read().await, &env_ids)?;
     let app = &app;
     Ok(run_all(
         targets
@@ -713,6 +729,32 @@ mod tests {
             plan(&same, &[row("D:/p.zip", Some("a"))]).is_ok(),
             "只发其中一个就不会重复建单"
         );
+    }
+
+    #[test]
+    fn 提交按实际服务地址去重_默认端口等价_不同端口可共存() {
+        let rows = [row("p.zip", None)];
+        for (base, same) in [
+            ("http://host", "http://HOST:80/"),
+            ("https://h", "https://h:443"),
+        ] {
+            let envs = [env_at("a", base), env_at("b", same)];
+            assert_eq!(plan(&envs, &rows).unwrap_err().code, "release.envDuplicate");
+        }
+        let envs = [env_at("a", "http://h"), env_at("b", "http://h:8080")];
+        assert_eq!(plan(&envs, &rows).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn 重启只检查选中的地址_重复时在解密前拒绝整批() {
+        let cfg = AppConfig {
+            release_envs: vec![env_at("a", "http://h"), env_at("b", "http://H:80")],
+            ..AppConfig::default()
+        };
+        let code = |ids: &[String]| restart_targets(&cfg, ids).err().unwrap().code;
+        assert_eq!(code(&["a".into(), "b".into()]), "release.envDuplicate");
+        assert_eq!(code(&["a".into(), "a".into()]), "release.envDuplicate");
+        assert_eq!(code(&["a".into()]), "release.noSecret");
     }
 
     #[test]

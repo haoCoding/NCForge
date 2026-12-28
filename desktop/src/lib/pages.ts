@@ -60,6 +60,12 @@ export const PAGES: PageDef[] = [
     component: () => import("../components/tabs/SvnTab").then((m) => ({ default: m.SvnTab })),
   },
   {
+    key: "release", label: "补丁发版", icon: "upload",
+    hosted: true, showInRail: true,
+    documentDefault: true, side: false, sideTool: false, toolbar: false,
+    component: () => import("../components/release/ReleaseTab"),
+  },
+  {
     key: "db", label: "数据库", icon: "database",
     hosted: true, showInRail: true, hotkey: 3,
     documentDefault: true, documentCustom: true, side: true, sideTool: true, toolbar: false,

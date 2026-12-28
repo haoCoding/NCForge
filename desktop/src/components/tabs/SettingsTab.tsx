@@ -90,7 +90,7 @@ export function SettingsTab({ onChanged }: { onChanged?: () => void }) {
         keywords: ["编译", "投送", "重启", "补丁", "步骤", "热替换", "task", "build"], content: <TaskSettings />,
       },
       {
-        label: "发版环境", icon: "upload", aliases: ["发版"], group: "NC 开发", scope: "应用配置 · 密钥加密保存在本机，不随配置迁移", description: "连接 NC 侧的发版服务，在补丁页提交补丁包、重启测试环境、查看最近发版。",
+        label: "发版环境", icon: "upload", aliases: ["发版"], group: "NC 开发", scope: "应用配置 · 密钥加密保存在本机，不随配置迁移", description: "连接 NC 侧的发版服务，在「补丁发版」中提交补丁包、重启测试环境、查看发版记录。",
         keywords: ["发版", "补丁", "重启", "密钥", "签名", "release", "patchtool"], content: <ReleaseEnvSettings />,
       },
       {

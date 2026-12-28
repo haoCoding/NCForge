@@ -267,6 +267,7 @@ export const TAURI_COMMANDS = [
   "release_env_save",
   "release_env_test",
   "release_envs",
+  "release_pick_zips",
   "release_recent",
   "release_restart",
   "release_submit",

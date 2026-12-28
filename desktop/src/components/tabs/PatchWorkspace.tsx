@@ -11,6 +11,7 @@ import { ItemDetail } from "../patch/ItemDetail";
 import { ChangesMd } from "../patch/PatchChangesMd";
 import { PatchActions } from "../patch/PatchActions";
 import { BuildBanner } from "../patch/BuildBanner";
+import { openReleasePage } from "../../lib/releaseJump";
 import { TableCheck } from "../patch/TableCheck";
 import { OutRootField } from "../patch/OutRootField";
 import { PatchHealth } from "../patch/PatchHealth";
@@ -184,7 +185,7 @@ function PatchPanel({ root, onNavigate }: { root: string | null; onNavigate: (ta
 
       <DockRegion region="document">
         <PatchNotices error={err} problems={scan.data?.problems ?? []} />
-        {build.result && <BuildBanner result={build.result} onRelease={release.envs ? release.setSubmitZip : undefined} />}
+        {build.result && <BuildBanner result={build.result} onRelease={release.envs ? openReleasePage : undefined} />}
         <ReleaseLayer release={release} onShowRecent={() => setTab("recent")} />
       </DockRegion>
       <DockRegion region="sidebar">

@@ -3,11 +3,12 @@ import { Icon } from "../ui/icon";
 import { baseName } from "../../lib/workspace";
 import { ALL_ENVS_LABEL, type ReleaseEnv, type ReleaseRow } from "../../lib/release";
 
-/** 提交对话框里的补丁包表。第一行是刚出的包，不能移除；每行选部署到哪个环境。 */
-export function ReleaseRowsTable({ envs, rows, busy, onChange, onRemove, onAdd }: {
+/** 首次提交保留刚出的包。重试时首包可能已发完，允许移除，但至少留一行。 */
+export function ReleaseRowsTable({ envs, rows, busy, retrying, onChange, onRemove, onAdd }: {
   envs: ReleaseEnv[];
   rows: ReleaseRow[];
   busy: boolean;
+  retrying: boolean;
   onChange: (index: number, patch: Partial<ReleaseRow>) => void;
   onRemove: (index: number) => void;
   onAdd: () => void;
@@ -30,7 +31,7 @@ export function ReleaseRowsTable({ envs, rows, busy, onChange, onRemove, onAdd }
           onChange={(e) => onChange(i, { tester: e.target.value })} /></td>
         <td><input className="rl-control" aria-label="备注" value={row.note} disabled={busy}
           onChange={(e) => onChange(i, { note: e.target.value })} /></td>
-        <td>{i > 0 && <Button variant="ghost" size="icon" aria-label={`移除 ${baseName(row.path)}`} disabled={busy} onClick={() => onRemove(i)}>
+        <td>{rows.length > 1 && (i > 0 || retrying) && <Button variant="ghost" size="icon" aria-label={`移除 ${baseName(row.path)}`} disabled={busy} onClick={() => onRemove(i)}>
           <Icon name="trash" size={16} />
         </Button>}</td>
       </tr>)}</tbody>

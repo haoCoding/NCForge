@@ -66,6 +66,7 @@ mod project_config_cmds;
 mod project_tools_cmds;
 mod quit_cmds;
 mod release_cmds;
+mod release_picker;
 mod req_cmds;
 mod resource_cmds;
 mod search_cmds;
@@ -139,6 +140,7 @@ pub use project_config_cmds::*;
 pub use project_tools_cmds::*;
 pub use quit_cmds::*;
 pub use release_cmds::*;
+pub use release_picker::*;
 pub use req_cmds::*;
 pub use resource_cmds::*;
 pub use search_cmds::*;
@@ -447,6 +449,7 @@ macro_rules! nc_forge_commands {
         $crate::commands::patch_reveal,
         $crate::commands::patch_restore_backup,
         // 发版服务连接器（Issue #2）
+        $crate::commands::release_pick_zips,
         $crate::commands::release_envs,
         $crate::commands::release_env_save,
         $crate::commands::release_env_delete,
