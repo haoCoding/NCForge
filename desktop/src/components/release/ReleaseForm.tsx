@@ -24,6 +24,7 @@ export function ReleaseForm({
   const { rows, targets, serial, restart, busy, picking, patch, memo, reset, problem, error } = draft;
   return (
     <fieldset className="rw-form" disabled={busy || picking}>
+      <div className="rw-form-body">
       <ReleasePackages draft={draft} envs={envs} hover={hover} />
       <h3>
         <label htmlFor="rw-memo">发版说明</label>
@@ -56,6 +57,7 @@ export function ReleaseForm({
           {restart && <small>重启期间测试环境不可用，生产环境会拒绝重启请求。</small>}
         </div>
       )}
+      </div>
       <footer className="rw-line">
         {(problem || error) && (
           <p role="alert" className="rw-error">
@@ -70,7 +72,7 @@ export function ReleaseForm({
         </Button>
         <Button size="lg" disabled={!targets.length || !!problem} isLoading={busy} loadingText="提交中" onClick={review}>
           <Icon name="upload" />
-          提交发版{targets.length > 1 ? "（" + targets.length + "）" : ""}
+          下一步，核对环境{targets.length > 1 ? "（" + targets.length + "）" : ""}
         </Button>
       </footer>
     </fieldset>

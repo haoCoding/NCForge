@@ -213,7 +213,7 @@ html[data-ui-style="classic"] .app-shell .wb-root[data-tool="db"] .wb-tree:has(.
   background: hsl(var(--surface-3));
 }
 html[data-ui-style="glass"] .app-shell .wb-sidebar-host { background: transparent; }
-@media(min-width:641px) {
+@media(min-width:901px) {
   html[data-ui-style] .app-shell .wb-root .wb-tree { position:relative; }
   html[data-ui-style] .app-shell .wb-tree-native { position:absolute;inset:0 auto 0 0; }
 }
@@ -454,7 +454,7 @@ html[data-ui-style] .action-widget .monaco-list-row.focused {
 }
 html[data-ui-style] .monaco-editor .suggest-widget :is(.monaco-list, .monaco-list-rows),
 html[data-ui-style] .monaco-editor .monaco-hover .monaco-hover-row { background: transparent !important; }
-@media (max-width: 640px) {
+@media (max-width: 900px) {
   html[data-ui-style] .app-shell .wb-root { margin: 3px; }
   html[data-ui-style] .app-shell .wb-root .wb-tree {
     top: 0; bottom: 0; border-radius: var(--r-pane); background: var(--material-drawer); box-shadow: var(--material-depth);

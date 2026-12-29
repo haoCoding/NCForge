@@ -84,7 +84,8 @@ it("专注模式收起侧栏且保留草稿、选中字段和同一个表格滚�
   const fields = host.querySelector<HTMLElement>(".meta-field-scroll")!;
   fields.scrollTop = 64;
   await act(async () => fields.dispatchEvent(new Event("scroll", { bubbles: true })));
-  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="进入元数据专注模式"]')!.click());
+  await act(async () => [...host.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="menu"]')].find(button => button.textContent === "工具")!.click());
+  await act(async () => [...document.querySelectorAll<HTMLButtonElement>('[role="menu"]:not([aria-hidden="true"]) [role="menuitemcheckbox"]')].find(button => button.textContent === "进入元数据专注模式")!.click());
   expect(host.querySelector(".meta-workbench")?.getAttribute("data-focused")).toBe("true");
   expect(host.querySelector<HTMLElement>(".meta-resource-panel")!.hidden).toBe(true);
   expect(host.querySelector<HTMLElement>(".meta-inspector-panel")!.hidden).toBe(true);
@@ -95,7 +96,8 @@ it("专注模式收起侧栏且保留草稿、选中字段和同一个表格滚�
   await act(async () => button("属性").click());
   expect(host.querySelector('.meta-inspector-panel[role="dialog"]')).not.toBeNull();
   await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="收起属性检查器"]')!.click());
-  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="退出元数据专注模式"]')!.click());
+  await act(async () => [...host.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="menu"]')].find(button => button.textContent === "工具")!.click());
+  await act(async () => [...document.querySelectorAll<HTMLButtonElement>('[role="menu"]:not([aria-hidden="true"]) [role="menuitemcheckbox"]')].find(button => button.textContent === "退出元数据专注模式")!.click());
   expect(host.querySelector(".meta-workbench")?.hasAttribute("data-focused")).toBe(false);
   expect(host.querySelector<HTMLElement>(".meta-resource-panel")!.hidden).toBe(false);
   expect(currentLabel()).toBe("新单据编码");

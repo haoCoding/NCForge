@@ -5,7 +5,7 @@ import { SvnPageSwitch } from "../svn/SvnPageSwitch";
 import { SvnReview } from "../svn/SvnReview";
 import { PatchWorkspace } from "./PatchWorkspace";
 import { ReqReview } from "../svn/ReqReview";
-import { useSvnView } from "../../lib/svnSession";
+import { svnSession, useSvnView } from "../../lib/svnSession";
 
 export function SvnTab({
   onOpenFile,
@@ -27,9 +27,9 @@ export function SvnTab({
 
   return (
     <div className="vc-page" data-page={page}>
-      <DockRegion region="toolbar"><SvnPageSwitch page={page} /></DockRegion>
+      {page !== "review" && page !== "patch" && <DockRegion region="toolbar"><SvnPageSwitch page={page} /></DockRegion>}
       {page === "patch"
-        ? <PatchWorkspace onNavigate={onNavigate} />
+        ? <PatchWorkspace onNavigate={onNavigate} onBack={() => svnSession.set({ page: "review" })} />
         : page === "req"
           ? <ReqReview onOpenFile={onOpenFile} />
           : <SvnReview onOpenFile={onOpenFile} />}

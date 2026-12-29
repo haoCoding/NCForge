@@ -15,7 +15,7 @@ import {
 } from "../../lib/patch";
 
 /**
- * 补丁清单（左栏）：搜索 + 筛选 chip + 按模块分组 + 配对状态。
+ * 补丁清单按模块分组，支持名称和状态筛选。
  *
  * 勾选与右侧落位预览同步，徽标各自说明一件事：
  * M/A 是 SVN 状态，hyext/标准 是落位层，`2 class` / `未编译` / `过期` 是能不能真打进去。
@@ -68,7 +68,7 @@ export function PatchList({
   const shownSelectable = shown.filter((i) => !i.blocked);
   const shownOn = shownSelectable.filter((i) => picked.has(i.path)).length;
 
-  const chips: { key: FilterKey; text: string; n: number }[] = [
+  const filters: { key: FilterKey; text: string; n: number }[] = [
     { key: "all", text: "全部", n: counts.all },
     { key: "picked", text: "已勾", n: counts.picked },
     { key: "problem", text: "有问题", n: counts.problem },
@@ -94,20 +94,9 @@ export function PatchList({
             </button>
           )}
         </div>
-        <div className="pk-chips">
-          {chips.map((c) => (
-            <button
-              key={c.key}
-              type="button"
-              className="pk-chip"
-              data-on={filter === c.key || undefined}
-              onClick={() => onFilter(c.key)}
-            >
-              {c.text}
-              <span className="n">{c.n}</span>
-            </button>
-          ))}
-        </div>
+        <select aria-label="按状态筛选补丁文件" value={filter} onChange={e => onFilter(e.target.value as FilterKey)}>
+          {filters.map(({ key, text, n }) => <option key={key} value={key}>{text}（{n}）</option>)}
+        </select>
       </div>
 
       {/* 批量条只在「确实多选」时出现：单勾一个文件时这里没有可批量的动作，
@@ -120,23 +109,21 @@ export function PatchList({
             {shown.length !== items.length && ` · 当前 ${shown.length}`}
           </span>
           <span className="pk-sp" />
-          <button
+          {shownOn < shownSelectable.length && <button
             type="button"
             className="pk-link"
-            disabled={shownSelectable.length === 0 || shownOn === shownSelectable.length}
             title="把当前筛选结果里所有能打的项都勾上（只作用在当前搜索结果）"
             onClick={() => onToggleGroup(shownSelectable.map((i) => i.path), true)}
           >
             全选当前
-          </button>
-          <button
+          </button>}
+          {shownOn > 0 && shownOn < stats.picked && <button
             type="button"
             className="pk-link"
-            disabled={shownOn === 0}
             onClick={() => onToggleGroup(shownSelectable.map((i) => i.path), false)}
           >
             取消当前
-          </button>
+          </button>}
           <button
             type="button"
             className="pk-link"
@@ -172,7 +159,7 @@ export function PatchList({
               <div className="pk-grp">
                 <span className="pk-grp-name" title={g.module}>{g.module}</span>
                 <span className="n">{g.items.length}</span>
-                {paths.length > 0 && (
+                {paths.length > 0 && (groups.length > 1 || stats.picked < 2) && (
                   <button
                     type="button"
                     className="pk-link"

@@ -37,12 +37,8 @@ export function MetaToolbar({ state, mode, locked, dirty = false, resourceDrawer
         aria-pressed={state.view === key} disabled={locked || dirty && key !== "detail"} title={locked ? "请先完成当前编辑" : dirty && key !== "detail" ? "先预览并保存草稿" : undefined}
         onClick={() => onState({ view: key })}><Icon name={icon} size={16} aria-hidden="true" />{label}</button>)}
     </div>
-    <button type="button" className="meta-link" disabled={locked} onClick={onFocus} aria-pressed={focused}
-      aria-label={focused ? "退出元数据专注模式" : "进入元数据专注模式"} title={focused ? "恢复资源栏和属性栏" : "专注当前文档：收起资源栏和属性栏"}>
-      <Icon name={focused ? "collapse" : "expand"} size={16} />
-    </button>
     <Menu portal trigger={(open, toggle) => <button type="button" className="meta-link" disabled={locked} onClick={toggle} aria-expanded={open} aria-haspopup="menu"><Icon name="sliders" size={16} />工具<Icon name="chevronDown" size={16} /></button>}>
-      {(close) => <>{TOOLS.map(({ key, label, hint, icon }) => <MenuItem key={key} label={label} hint={dirty && ["generate", "excel", "publish"].includes(key) ? "先保存草稿" : hint} icon={icon} active={state.view === key}
+      {(close) => <><MenuItem label={focused ? "退出元数据专注模式" : "进入元数据专注模式"} icon={focused ? "collapse" : "expand"} checked={focused} onClick={() => { close(); onFocus(); }} />{TOOLS.map(({ key, label, hint, icon }) => <MenuItem key={key} label={label} hint={dirty && ["generate", "excel", "publish"].includes(key) ? "先保存草稿" : hint} icon={icon} active={state.view === key}
         disabled={dirty && ["generate", "excel", "publish"].includes(key)} onClick={() => { onState({ view: key }); close(); }} />)}
         <MenuItem label="引用" hint="跨工程" icon="arrowRight" onClick={() => { onState({ view: "detail", pane: "refs", mode: mode === "model" ? "linked" : state.mode }); close(); }} />
         <MenuItem label="校验问题" icon="shield" onClick={() => { onState({ view: "detail", pane: "issues", mode: mode === "model" ? "linked" : state.mode }); close(); }} />

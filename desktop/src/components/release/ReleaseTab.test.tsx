@@ -72,7 +72,7 @@ it("确认后才发出请求，保留默认值，重试只发给明确未建单�
   await render();
   await click("选择补丁包");
   expect(document.querySelector("textarea")?.value).toBe("采购");
-  await click("提交发版（3）");
+  await click("下一步，核对环境（3）");
   expect(submissions()).toHaveLength(0);
   await click("确认提交");
   expect(submissions()).toEqual([
@@ -94,7 +94,7 @@ it("确认后才发出请求，保留默认值，重试只发给明确未建单�
 it("失败环境被改到另一台服务器后，旧发版单不能重试到新地址", async () => {
   await render();
   await click("选择补丁包");
-  await click("提交发版（3）");
+  await click("下一步，核对环境（3）");
   await click("确认提交");
   expect(button("仅重试失败环境").disabled).toBe(false);
   await act(async () => {

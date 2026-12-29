@@ -156,7 +156,7 @@ let state: WorkspaceSession = {
   activePath: null,
   splitPath: null,
   tree: { root: null, expanded: new Set<string>(), dirs: {}, marks: {} },
-  panelOpen: true,
+  panelOpen: false,
   panelTab: "problems",
   serviceExpanded: false,
   problemsPath: null,

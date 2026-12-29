@@ -63,8 +63,8 @@ export function NoWorkspace({
       <div className="wb-start-content">
         <section className="wb-start-panel" aria-label="打开工作区">
           <span className="wb-start-mark" aria-hidden="true"><Icon name="folder" size={24} /></span>
-          <h2>打开工作区</h2>
-          <p>选择 NC 二开工程的根目录，开始浏览代码和项目资源。</p>
+          <h2>打开工程</h2>
+          <p>选择 NC 工程所在的文件夹，查看代码和本地改动。</p>
           <div className="wb-start-actions">
             <Button
               disabled={switching}
@@ -73,13 +73,20 @@ export function NoWorkspace({
               onClick={() => void choose()}
             >
               <Icon name="folder" size={16} />
-              选择工程目录…
+              选择工程目录
             </Button>
-            <Button variant="outline" disabled={switching} onClick={() => {
+          </div>
+          <div className="wb-start-shortcuts">
+            <span>首次使用？</span>
+            <Button variant="ghost" disabled={switching} onClick={() => {
               requestSettingsSection("NC 安装与检测");
               window.dispatchEvent(new CustomEvent("ncforge-navigate", { detail: "settings" }));
             }}>
               <Icon name="sliders" size={16} />配置 NC 环境
+            </Button>
+            <span>已有补丁包？</span>
+            <Button variant="ghost" disabled={switching} onClick={() => window.dispatchEvent(new CustomEvent("ncforge-navigate", { detail: "release" }))}>
+              <Icon name="upload" size={16} />直接去发版
             </Button>
           </div>
           {error && <div id="wb-root-error" role="alert" className="wb-root-error">{error}</div>}

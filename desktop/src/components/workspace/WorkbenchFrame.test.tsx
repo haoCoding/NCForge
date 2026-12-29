@@ -46,23 +46,24 @@ describe("workbench docking", () => {
     const host = document.createElement("div"); document.body.append(host);
     const root = createRoot(host);
     dispose = () => { act(() => root.unmount()); host.remove(); setSideOpen(wasOpen); };
-    await act(async () => root.render(<><button aria-label="工作台布局">Layout</button>
+    await act(async () => root.render(<><div className="wb-settings-commandbar"><button aria-controls="wb-settings-categories">分类</button></div>
       <WorkbenchFrame activeTool="settings" tree={null} tabs={null} editor={null} output={null} status={null} /></>));
     const close = host.querySelector<HTMLButtonElement>('[aria-label="关闭设置分类"]')!;
+    const categories = host.querySelector('[aria-controls="wb-settings-categories"]');
     await act(async () => { close.focus(); close.click(); });
     expect(getSideOpen()).toBe(false);
-    expect(document.activeElement).toBe(host.querySelector('[aria-label="工作台布局"]'));
+    expect(document.activeElement).toBe(categories);
     await act(async () => setSideOpen(true));
     await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="收起侧栏"]')!.click());
     expect(getSideOpen()).toBe(false);
-    expect(document.activeElement).toBe(host.querySelector('[aria-label="工作台布局"]'));
+    expect(document.activeElement).toBe(categories);
     await act(async () => setSideOpen(true));
     await act(async () => close.focus());
     await act(async () => close.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, isComposing: true })));
     expect(getSideOpen()).toBe(true);
     await act(async () => close.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     expect(getSideOpen()).toBe(false);
-    expect(document.activeElement).toBe(host.querySelector('[aria-label="工作台布局"]'));
+    expect(document.activeElement).toBe(categories);
     expect(host.querySelector<HTMLElement>(".wb-main-with-inspector")?.inert).toBe(false);
   });
   it("关闭按需日志标签回到代码，保留编辑节点和草稿", async () => {

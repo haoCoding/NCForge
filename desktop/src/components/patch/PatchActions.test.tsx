@@ -5,12 +5,16 @@ import { expect, it, vi } from "vitest";
 import { PatchActions } from "./PatchActions";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-it("输出目录常显，失焦保留草稿并阻止误出包，显式保存后恢复", async () => {
+it("输出目录摘要常显，失焦保留草稿并阻止误出包，显式保存后恢复", async () => {
   const host = document.createElement("div"), root = createRoot(host), save = vi.fn(async () => {});
   document.body.append(host);
   try {
     await act(async()=>root.render(<PatchActions dir="C:/out" origin={null} onSaveDir={save} sqls={[]} onSqls={vi.fn()} blockedCount={2} deletedCount={1} building={false} progress={null} onCancel={vi.fn()} count={3} zipName="test.zip" canBuild onBuild={vi.fn()}/>));
-    expect(host.querySelector('[aria-label="补丁输出目录"]')).not.toBeNull();
+    const options = host.querySelector("details")!;
+    expect(options.open).toBe(false);
+    expect(options.querySelector("summary")?.textContent).toContain("C:/out");
+    await act(async () => options.querySelector("summary")!.click());
+    expect(options.open).toBe(true);
     const input = document.querySelector<HTMLInputElement>('[aria-label="补丁输出目录"]')!;
     await act(async()=>{
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value")!.set!.call(input,"C:/next");

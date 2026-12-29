@@ -13,6 +13,10 @@ const checks = [], measurements = [], errors = [];
 page.on('pageerror', error => errors.push(error.message));
 const record = name => { checks.push(name); console.log('PASS ' + name); };
 const shot = name => page.screenshot({ path: fileURLToPath(new URL(name + '.png', target)), animations: 'disabled', timeout: 60000 });
+const secondary = page.getByRole('dialog', { name: '更多结果操作', exact: true });
+const showSecondary = async () => {
+  if (!await secondary.isVisible()) await page.getByRole('button', { name: '更多结果操作', exact: true }).click();
+};
 const output = page.getByRole('dialog', { name: '导出查询结果', exact: true });
 const menuItem = name => page.getByRole('menuitem', { name, exact: true });
 async function closeOutput() { await page.getByRole('button', { name: '关闭输出窗口', exact: true }).click(); await output.waitFor({ state: 'hidden' }); }
@@ -61,15 +65,18 @@ try {
   await local.fill('华东');
   await page.waitForFunction(() => document.querySelector('.dbx-result-view-state')?.textContent?.includes('华东') || [...document.querySelectorAll('[role=gridcell]')].some(element => element.textContent === '华东采购中心'));
   await local.press('Escape');
+  await showSecondary();
   await page.getByRole('button', { name: '导出数据', exact: true }).click();
   await menuItem('当前结果…').click(); await output.waitFor(); await shot('02-当前结果-导出范围'); await closeOutput();
+  await showSecondary();
   await page.getByRole('button', { name: '导出数据', exact: true }).click(); await menuItem('整表 INSERT…').click();
   await page.getByRole('dialog', { name: '导出为 INSERT 脚本', exact: true }).waitFor(); await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: '导入到此表', exact: true }).click(); await page.getByRole('dialog').last().waitFor();
+  await showSecondary();
+  await page.getByRole('button', { name: '导入到此表', exact: true }).click(); await page.getByRole('dialog', { name: /导入数据到/ }).waitFor();
   await shot('03-导入-原有映射流程'); await page.keyboard.press('Escape');
   record('表数据整表条件、本页筛选、两种导出和导入入口接入真实处理器');
-  await page.getByRole('button', { name: '更多结果操作', exact: true }).click();
-  const secondary = page.getByRole('dialog', { name: '更多结果操作', exact: true });
+  await showSecondary();
+
   await secondary.getByRole('button', { name: '比对选项', exact: true }).click();
   await menuItem('固定为对照 A').waitFor(); await shot('04-次要操作-嵌套菜单'); await page.keyboard.press('Escape');
   assert.equal(await secondary.isVisible(), true); await page.keyboard.press('Escape');
@@ -81,7 +88,9 @@ try {
   }
   await density('standard');
   await page.evaluate(async () => { const store = await import('/src/lib/dbStore.ts'); store.patchTab('review-table', { schema: 'OTHER_SCHEMA' }); });
+  await showSecondary();
   assert(await page.getByRole('button', { name: '导入到此表', exact: true }).isDisabled());
+  await showSecondary();
   await page.getByRole('button', { name: '导出数据', exact: true }).click();
   assert(await menuItem('整表 INSERT…').isDisabled()); assert(await menuItem('当前结果…').isEnabled()); await page.keyboard.press('Escape');
   assert.equal(await page.evaluate(() => window.__dbReview.calls.filter(call => /^db_exec/.test(call.cmd) && /^(update|delete|insert)s/i.test(call.sql || '')).length), 0);
@@ -90,12 +99,13 @@ try {
   await page.goto(base + '/ui-quality-design.html?production=1');
   await page.locator('.dbx-result-toolbar-host .dbx-result-tools').waitFor({ timeout: 60000 });
   await fits('1920 SQL 合并行', '.dbx-res .dbx-result-head'); await shot('06-SQL-结果合并行');
+  await showSecondary();
   await page.getByRole('button', { name: '导出当前结果', exact: true }).click(); await output.waitFor(); await closeOutput();
   await resultView('放大结果区'); assert.equal(await page.locator('.dbx-console-main').getAttribute('data-focus'), 'results');
   await resultView('恢复 SQL 与结果分屏');
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('ncforge-quality-sql-demo', { detail: 'multiple' })));
   const second = page.getByRole('tab', { name: /到货单复核/ }); await second.waitFor(); await second.click();
-  await page.getByRole('button', { name: '更多结果操作', exact: true }).click();
+  await showSecondary();
   await page.getByRole('button', { name: '查看查询来源', exact: true }).click();
   const source = page.getByRole('dialog', { name: '查询来源', exact: true }); await source.waitFor();
   assert((await source.innerText()).includes('到货单复核')); await shot('07-第二份结果-查询来源'); await page.keyboard.press('Escape');
@@ -105,14 +115,14 @@ try {
   assert.equal(await page.locator('.dbx-result-panes').getAttribute('data-layout'), 'dual');
   assert.equal(await page.locator('.dbx-result-tools:visible').count(), 2); await shot('08-双栏-独立操作');
   await resultView('标签');
-  await page.getByRole('button', { name: '更多结果操作', exact: true }).click();
+  await showSecondary();
   await page.getByRole('tab', { name: /查询 1/ }).first().click();
   assert.equal(await secondary.isVisible(), false);
   for (const width of [1366, 1093, 911]) {
     await page.setViewportSize({ width, height: 768 }); await fits(width + ' SQL', '.dbx-res .dbx-result-head'); await shot('09-SQL-' + width);
   }
   record('SQL 合并工具条、结果切换、来源、双栏和放大恢复可用，隐藏结果不残留浮层');
-  await page.getByRole('button', { name: '更多结果操作', exact: true }).click();
+  await showSecondary();
   await page.getByRole('button', { name: '查看查询来源', exact: true }).click(); await source.waitFor();
   const sqlDocument = page.getByRole('tab', { name: /^SQL 1 ·/ });
   await sqlDocument.focus(); await sqlDocument.press('ArrowRight');

@@ -11,6 +11,7 @@ import { TOGGLE_CHANGES_EVENT, treeFilterFor } from "../../lib/treeFilter";
 import { getSession, setSession } from "../../lib/workspaceSession";
 import { invalidateWorkspaceRequests } from "../../lib/workspaceEpoch";
 import {
+  getRevealMode,
   setCompactPackages,
   setNcStructure,
   setPackageView,
@@ -120,6 +121,12 @@ const click = async (el: Element | undefined | null) => {
   await act(async () => (el as HTMLElement).click());
 };
 
+const chooseTreeMode = async (label: string) => {
+  await click(container.querySelector('[aria-label="更多资源操作"]'));
+  await click([...document.querySelectorAll('[role="menu"]:not([aria-hidden="true"]) [role="menuitemcheckbox"]')]
+    .find(button => button.textContent === label));
+};
+const activeTreeFilter = () => container.querySelector(".wb-tree-active-filter");
 const collapseButton = () => container.querySelector<HTMLButtonElement>('[aria-label="全部折叠"]')!;
 const createFileFromToolbar = async () => {
   await click(container.querySelector('[aria-label="更多资源操作"]'));
@@ -287,16 +294,15 @@ it("只看改动保留父目录，退出后恢复展开状态和滚动位置", a
     summary: null,
   });
   const list = container.querySelector<HTMLElement>(".wb-tree-list")!;
-  const toggle = [...container.querySelectorAll("button")].find(button => button.textContent?.includes("只看改动"));
   list.scrollTop = 90;
-  await click(toggle);
+  await chooseTreeMode("只看改动");
   expect(rowByExact("readme.txt")).toBeNull();
   expect(rowByExact("modules")).toBeTruthy();
   await click(rowByExact("modules"));
   expect(rowByExact(name)).toBeTruthy();
   expect(getSession().tree.expanded.has(MODULES)).toBe(false);
   list.scrollTop = 0;
-  await click(toggle);
+  await click(activeTreeFilter());
   expect(rowByExact("readme.txt")).toBeTruthy();
   expect(rowByExact(name)).toBeNull();
   expect(list.scrollTop).toBe(90);
@@ -311,20 +317,19 @@ it("有筛选时通过命令面板折叠，退出筛选也不会展开旧目录"
     files: new Map([[pathKey(file), "M"]]), directories: new Map([[pathKey(ROOT), svnDir(1)], [pathKey(MODULES), svnDir(1)]]), summary: null,
   });
   const list = container.querySelector<HTMLElement>(".wb-tree-list")!;
-  const filter = container.querySelector<HTMLButtonElement>('.wb-tree-problem-tools button[title*="SVN"]')!;
   list.scrollTop = 90;
-  await click(filter);
+  await chooseTreeMode("只看改动");
   await click(rowByExact("changed.txt"));
   await act(async () => treeFilterFor(ROOT).set({ text: "modules", open: true }));
   const command = () => listCommands().find(c => c.id === "view.collapseTree");
   const collapse = command();
   expect(collapse).toBeDefined();
   await act(async () => collapse!.run());
-  expect(filter.getAttribute("aria-pressed")).toBe("true");
+  expect(activeTreeFilter()?.textContent).toBe("只看改动");
   expect(treeFilterFor(ROOT).get()).toEqual({ text: "modules", open: true });
   expect(collapseButton().disabled).toBe(true);
   expect(command()).toBeUndefined();
-  await click(filter);
+  await click(activeTreeFilter());
   expect(getSession().tree.expanded).toEqual(new Set([ROOT]));
   expect(rowByExact("modules")?.getAttribute("aria-expanded")).toBe("false");
   expect(list.scrollTop).toBe(0);
@@ -965,7 +970,7 @@ describe("自动定位", () => {
       expect(getSession().tree.expandedPackages).toEqual(new Set([ROOT]));
       expect(rowByExact("modules")?.getAttribute("aria-expanded")).toBe("false");
       expect(rowByExact("A.java")).toBeNull();
-      expect(container.querySelector('[aria-label="自动定位"]')?.getAttribute("aria-pressed")).toBe("true");
+      expect(getRevealMode()).toBe("selectScroll");
       await render(`${ROOT}\\readme.txt`);
       await act(async () => vi.advanceTimersByTimeAsync(200));
       expect(rowByExact("readme.txt")?.getAttribute("aria-current")).toBe("true");
@@ -1056,9 +1061,8 @@ describe("自动定位", () => {
     const target = `${ROOT}\\readme.txt`;
     await render(null, undefined, svn);
     const list = container.querySelector<HTMLElement>(".wb-tree-list")!;
-    const toggle = [...container.querySelectorAll("button")].find(button => button.textContent?.includes("只看改动"));
     list.scrollTop = 90;
-    await click(toggle);
+    await chooseTreeMode("只看改动");
     list.scrollTop = 0;
 
     const scroll = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {
@@ -1862,9 +1866,8 @@ describe("编译问题标记", () => {
     const expandBefore = new Set([ROOT, mod]);
     setSession({ tree: { ...getSession().tree, expanded: expandBefore } });
     await render();
-    const toggle = container.querySelector(".wb-tree-problem-tools button");
-    await click(toggle);
-    expect(toggle?.getAttribute("aria-pressed")).toBe("true");
+    await chooseTreeMode("只看问题");
+    expect(activeTreeFilter()?.textContent).toBe("只看问题");
     expect(rowByExact("p")).toBeTruthy();
     mocks.invoke.mockResolvedValueOnce([{ name: "A.java", isDir: false, size: 1 }]);
     await click(rowByExact("p"));
@@ -1877,7 +1880,7 @@ describe("编译问题标记", () => {
     ]));
     expect(container.textContent).toContain("当前没有已报告的错误或警告");
     expect(container.querySelector(".wb-problem-badge")).toBeNull();
-    await click(toggle);
+    await click(activeTreeFilter());
     expect(rowByExact("p")?.getAttribute("aria-expanded")).toBe("false");
   });
 });
@@ -2054,11 +2057,10 @@ describe("定位与计数的交互契约", () => {
       summary: null,
     };
     await render(null, undefined, svn);
-    const toggle = [...container.querySelectorAll("button")].find(button => button.textContent?.includes("只看改动"))!;
     await act(async () => window.dispatchEvent(new Event(TOGGLE_CHANGES_EVENT)));
-    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(activeTreeFilter()?.textContent).toBe("只看改动");
     await act(async () => window.dispatchEvent(new Event(TOGGLE_CHANGES_EVENT)));
-    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(activeTreeFilter()).toBeNull();
   });
 
   it("包视图里源码根已平铺，NC 结构开关不参与（`src` 层根本不存在）", async () => {

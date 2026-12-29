@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, type ReactNode, type RefObject } from "react";
 import { Icon } from "../ui/icon";
 import { FreshnessBadge } from "../ui/FreshnessBadge";
 import { LogSourcePicker } from "./LogSourcePicker";
@@ -38,8 +38,6 @@ export function LogToolbar({
   updatedAt,
   error,
   searchMode = false,
-  searchActive = false,
-  searchHint = "",
   sourceNotice = null,
   inputRef,
   onMode,
@@ -66,9 +64,6 @@ export function LogToolbar({
   updatedAt: number | null;
   error: boolean;
   searchMode?: boolean;
-  /** 检索已提交过：即使退回归因模式也保持检索条可见。 */
-  searchActive?: boolean;
-  searchHint?: string;
   sourceNotice?: string | null;
   inputRef?: RefObject<HTMLInputElement>;
   onMode: (search: boolean) => void;
@@ -86,7 +81,6 @@ export function LogToolbar({
   const groups = sources?.loggers ?? [];
   const advancedId = useId();
   const searchId = useId();
-  const [searchOpen, setSearchOpen] = useState(searchActive);
   const flow = useToolReturn();
   const rangeLabel = TIME_RANGES.find(r => r.key === range)?.label ?? "";
   const filterHint = [loggers.length ? `${loggers.length} 个来源` : "", !onlyProblems ? "含普通记录" : "", slowMs !== 1000 ? `慢 SQL ≥ ${slowMs}ms` : ""].filter(Boolean).join(" · ");
@@ -98,38 +92,35 @@ export function LogToolbar({
     : `${rangeLabel} · ${loggers.length ? `${loggers.length} 个来源` : "全部来源"}${onlyProblems ? " · 仅问题" : ""}`;
 
   useEffect(() => {
-    // 退出检索态（清空或切回「问题归因」）时一并收起，不留一个空检索条常驻。
-    setSearchOpen(searchActive);
-    if (!searchActive) return;
+    if (!searchMode) return;
     const timer = window.setTimeout(() => inputRef?.current?.focus?.(), 0);
     return () => window.clearTimeout(timer);
-  }, [searchActive, inputRef]);
+  }, [searchMode, inputRef]);
 
   return (
     <div className="lg-head-wrap">
       <div className="lg-head">
-        <button type="button" className="lg-icon-btn" title={`返回${toolReturnLabel(flow.logs)}`} aria-label={`返回${toolReturnLabel(flow.logs)}`} onClick={returnFromLogs}>
+        <button type="button" className="lg-icon-btn" title={`返回${toolReturnLabel(flow.logs)}`} aria-label={`返回${toolReturnLabel(flow.logs)}`} onClick={onClose ?? returnFromLogs}>
           <Icon name="arrowLeft" size={16} />
         </button>
         <div className="ux-segment lg-mode" role="group" aria-label="日志排查方式">
           <button type="button" aria-pressed={!searchMode} title="按问题规则与慢 SQL 阈值归因 · 可追踪同一 callid" onClick={() => onMode(false)}>问题归因</button>
-          <button type="button" aria-pressed={searchMode} title="按原文匹配 · 时间与来源有效 · 不受“仅问题”限制" onClick={() => onMode(true)}>全文检索</button>
+          <button type="button" aria-pressed={searchMode} aria-controls={searchId} title="按原文匹配 · 时间与来源有效 · 不受“仅问题”限制" onClick={() => searchMode ? inputRef?.current?.focus() : onMode(true)}>全文检索</button>
         </div>
         <h1>日志排查</h1>
-        <span className="lg-filter-chip" title={scopeText}>{shortScope}</span>
         <span className="lg-sub" title={`${summary}\n${scopeText}`}>{summary}</span>
         <FreshnessBadge
           state={busy ? "loading" : error ? "error" : "live"}
           at={updatedAt}
           label={searchMode ? "检索结果" : "日志"}
           staleAfterMs={120_000}
-          onRefresh={onRefresh}
+          onRefresh={error ? onRefresh : undefined}
         />
         {sourceNotice && (
-          <button type="button" className="lg-note" title={sourceNotice} aria-label="日志来源配置提示">
+          <span className="lg-note" title={sourceNotice} role="note" aria-label="日志来源配置提示">
             <Icon name="alert" size={16} />
             <span className="lg-sr-only">{sourceNotice}</span>
-          </button>
+          </span>
         )}
         <span className="lg-sp" />
         <label className="lg-field">
@@ -145,11 +136,6 @@ export function LogToolbar({
         <button type="button" className="lg-btn" aria-expanded={advanced} aria-controls={advancedId}
           onClick={onToggleAdvanced} title={filterHint || "来源、慢 SQL 阈值与原始记录"}>
           <Icon name="filter" size={16} aria-hidden="true" />高级筛选{filterHint && <span> · 已设置</span>}<Icon name="chevronDown" size={16} />
-        </button>
-        <button type="button" className="lg-btn lg-search-toggle" aria-expanded={searchOpen} aria-controls={searchId}
-          aria-label="展开或收起检索条件" title={searchHint || "展开检索条件"}
-          onClick={() => setSearchOpen((value) => !value)}>
-          <Icon name="search" size={16} />
         </button>
         {follow && !searchMode && (
           <div className="lg-follow-controls" role="group" aria-label="日志跟随控制">
@@ -167,19 +153,19 @@ export function LogToolbar({
             <span className="lg-follow-status" role="status" aria-atomic="true" title={follow.status}>{follow.status}</span>
           </div>
         )}
-        <button type="button" className="lg-btn" onClick={onRefresh} disabled={busy}>
+        {!error && (!searchMode || updatedAt !== null) && <button type="button" className="lg-btn" onClick={onRefresh} disabled={busy}>
           <Icon name="refresh" size={16} className={busy ? "lg-spin" : undefined} />
           {searchMode ? "重新检索" : "刷新"}
-        </button>
-        {onClose && <button type="button" className="lg-btn" aria-label="关闭日志排查" title="关闭日志排查" onClick={onClose}><Icon name="close" size={16}/></button>}
+        </button>}
       </div>
 
-      <div id={searchId} className="lg-search-pop" hidden={!searchOpen}>
+      <div id={searchId} className="lg-search-pop" hidden={!searchMode}>
         {children}
       </div>
 
       <div id={advancedId} hidden={!advanced}>
       <div className="lg-head">
+        <span className="lg-filter-chip" title={scopeText}>{shortScope}</span>
         <label className="lg-field" title="warningsql 里 NC 自己登记的耗时超过这个值才算慢 SQL">
           <span>慢 SQL ≥</span>
           <input

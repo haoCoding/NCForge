@@ -50,7 +50,7 @@ const editorProps = {
 };
 const cases: { name: string; key: string; view: ReactNode; selector: string }[] = [
   { name: "编辑器冲突提示", key: "file.save:c:/w/a.java", view: <EditorBanners {...editorProps} />, selector: '[data-variant="destructive"]' },
-  { name: "资源树工具栏", key: "workspace.switch", view: <TreeHeader root="C:/w" canCollapse onCollapseAll={noop} onCreateFile={noop} onCreateDir={noop} />, selector: '[aria-label="导入或管理工程"]' },
+  { name: "资源树工具栏", key: "workspace.switch", view: <TreeHeader root="C:/w" canCollapse onCollapseAll={noop} onCreateFile={noop} onCreateDir={noop} />, selector: '[aria-label="更多资源操作"]' },
   { name: "代码智能状态栏", key: "language.control", view: <LangBadge activePath="C:/w/A.java" />, selector: ".wb-lang" },
   { name: "开发任务菜单", key: "nc.task", view: <TaskMenu root="C:/w" compiling={false} />, selector: '[aria-label="运行 NC 任务"]' },
   { name: "未打开工程页", key: "workspace.switch", view: <NoWorkspace recents={[]} onOpen={async () => null} />, selector: '[data-variant="default"]' },

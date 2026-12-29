@@ -9,7 +9,7 @@ import {
 } from "react";
 import { ContextMenu } from "./ContextMenu";
 import { TreeHeader } from "./TreeHeader";
-import { TreeDeleteConfirm, TreeFilterNotice, TreeViewFilters } from "./TreeChrome";
+import { TreeDeleteConfirm, TreeFilterNotice } from "./TreeChrome";
 import { TreeRows, type TreeRowsCtx } from "./TreeRows";
 import { TreeSvnContext } from "./TreeSvnContext";
 import { PackageDependencies } from "./PackageDependencies";
@@ -243,10 +243,9 @@ export function FileTree({ root, workspaceProjects, activePath, onOpen, onOpenNc
   // 原生滚动条也会发出 pointerdown，程序自身滚动树时则不会。
   return (
     <>
-      <TreeHeader root={root} projectCount={rows.length}
+      <TreeHeader root={root} projectCount={rows.length} viewMode={mode} onToggleMode={toggleMode}
         canCollapse={collapseEnabled} onCollapseAll={collapseAll}
         onCreateFile={() => startCreate("file")} onCreateDir={() => startCreate("dir")} />
-      <TreeViewFilters mode={mode} onToggle={toggleMode} />
       <TreeQuickFilter root={root} onNavigate={keys.navigate} />
       {notice && <TreeFilterNotice path={notice}
         onLocate={() => {

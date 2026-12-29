@@ -99,6 +99,8 @@ export function PatchActions({
   return (
     <div className="pk-actions">
       <div className="pk-action-meta">
+      <details className="pk-output-options" open={!dir || !!error || dirty}>
+        <summary>输出目录与 SQL <span title={dir}>{dir || "请选择输出目录"}{sqls.length ? " · " + sqls.length + " 个 SQL" : ""}</span></summary>
       <div className="pk-action-meta pk-output-summary"><div className="pk-output-field"><div className="pk-out">
         <span>输出目录</span>
         <input
@@ -154,7 +156,7 @@ export function PatchActions({
         <SqlAdder onAdd={(p) => onSqls(sqls.includes(p) ? sqls : [...sqls, p])} />
       </div>
 
-      </div><span className="pk-sp" />
+      </div></details>
 
       {blockedCount > 0 && (
         <span className="pk-pill" data-tone="bad">

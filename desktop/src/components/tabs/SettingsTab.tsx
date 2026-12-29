@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { CommonSettings } from "../settings/CommonSettings";
 import { SettingsLayout } from "../settings/SettingsLayout";
 import { DockRegion } from "../workspace/WorkbenchDock";
 import { patchConfig, type ConfigPatch } from "../../lib/appConfig";
@@ -50,6 +51,7 @@ export function SettingsTab({ onChanged }: { onChanged?: () => void }) {
 
   return <DockRegion region="document"><div className="wb-settings-page">
     <SettingsLayout sections={[
+      { label: "常用设置", icon: "settings", group: "使用偏好", description: "快速调整工作台，或前往环境配置。", content: <CommonSettings /> },
       {
         label: "外观与启动", icon: "palette", aliases: ["常规", "外观", "外观与常规"], group: "使用偏好", scope: "本机偏好 · 所有工程",
         description: "调整主题、阅读空间和启动习惯。",

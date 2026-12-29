@@ -6,7 +6,7 @@ import { friendlySvnError, formatRevTime, parseSvnError, svnRemoteStatus, type S
 import { svnRevisionDiff } from "../../lib/svnHistory";
 import { useSvnDraft } from "../../lib/svnDraft";
 import { svnUnsavedUpdateFiles, type SvnUpdateOutcome } from "../../hooks/useSvnChanges";
-import { setSideOpen } from "../../lib/layoutStore";
+import { isSidebarDrawer, setSideOpen } from "../../lib/layoutStore";
 import { DockRegion } from "../workspace/WorkbenchDock";
 import { Icon } from "../ui/icon";
 import { TaskFeedback } from "../ui/TaskFeedback";
@@ -61,7 +61,7 @@ export function SvnRemote({ root, info, busy, conflicts, update, onConflict, onH
   };
   const pick = (entry: SvnRemoteChange) => {
     setSelected(entry.relativePath);
-    if (window.matchMedia?.("(max-width:640px)").matches) setSideOpen(false);
+    if (isSidebarDrawer()) setSideOpen(false);
   };
   const startUpdate = () => {
     if (busy || preview.isFetching || !!preview.error || !data || confirmed !== revision || unsavedCount) return;

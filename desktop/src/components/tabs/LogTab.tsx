@@ -179,8 +179,6 @@ export function LogTab() {
         onlyProblems={filter.onlyProblems}
         slowMs={filter.slowMs}
         searchMode={searchMode}
-        searchActive={searchMode || search.state.phase !== "idle"}
-        searchHint={search.form.query ? `检索：${search.form.query}` : ""}
         sourceNotice={sourcesQ.data && !sourcesQ.data.fromConfig
           ? `没读到 ${sourcesQ.data.configPath}，下面的文件名是按目录猜的。换版本后建议核对一下。`
           : null}

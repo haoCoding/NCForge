@@ -25,7 +25,7 @@ import { setSvnListPrefs, useSvnListPrefs } from "../../lib/svnListPrefs";
 import { isSvnCommittable, isSvnPicked, selectSvnPaths, syncSvnDrafts, getSvnDraft, useSvnDraft, useSvnDraftVersion } from "../../lib/svnDraft";
 import { workspaceEpoch } from "../../lib/workspaceEpoch";
 import { svnRootIndex } from "../../lib/svnTargets";
-import { setSideOpen } from "../../lib/layoutStore";
+import { isSidebarDrawer, setSideOpen } from "../../lib/layoutStore";
 import { useQueryClient } from "@tanstack/react-query";
 import { isBlockReviewed, markBlocksReviewed } from "../../lib/reviewSession";
 import { blocksForReq, inScope } from "../../lib/blockState";
@@ -94,7 +94,7 @@ function SvnReviewPanel({ root, onOpenFile }: { root: string; onOpenFile: (path:
   }, [items, root, draftVersion]);
   const selected = items.find(it => selectedPath && keyOf(it.path) === keyOf(selectedPath)) ?? streamedItems.find(it => selectedPath && keyOf(it.path) === keyOf(selectedPath)) ?? null;
   const draftRootOf = (it: ChangeItem) => it.root || root;
-  const eligible = items.filter(isSvnCommittable), pickedCount = eligible.filter(it => isSvnPicked(getSvnDraft(draftRootOf(it)).picked, it.path)).length;
+  const eligible = items.filter(isSvnCommittable), pickedFiles = eligible.filter(it => isSvnPicked(getSvnDraft(draftRootOf(it)).picked, it.path));
   // 任一工程还挂着「上次结果待确认」就整体锁选择：那组的提交可能已经成功
   const anyUnknown = items.some(it => getSvnDraft(draftRootOf(it)).unknown);
   const locked = !!writeBusy || busy !== null, selectionLocked = locked || anyUnknown;
@@ -146,7 +146,7 @@ function SvnReviewPanel({ root, onOpenFile }: { root: string; onOpenFile: (path:
     window.dispatchEvent(new CustomEvent("ncforge-navigate", { detail: "files" }));
     onOpenFile(path);
   };
-  const pick = (it: ChangeItem) => { dock?.showDocument(); svnSession.set({selectedPath:it.path,mode:"diff",changeIntent:null}); if (window.matchMedia?.("(max-width:640px)").matches) setSideOpen(false); };
+  const pick = (it: ChangeItem) => { dock?.showDocument(); svnSession.set({selectedPath:it.path,mode:"diff",changeIntent:null}); if (isSidebarDrawer()) setSideOpen(false); };
   const refreshNow = () => { void refresh().catch(error => toast(friendlySvnError(error),"error")); };
   const showHistory = (revision?: number) => { svnSession.set({page:"history",historyRevision:revision ?? null}); dock?.showDocument(); };
   const closeCommit = () => { svnSession.set({commitOpen:false}); document.querySelector<HTMLButtonElement>("[data-commit-trigger]")?.focus(); };
@@ -213,7 +213,9 @@ function SvnReviewPanel({ root, onOpenFile }: { root: string; onOpenFile: (path:
   const hasStatusBar = !!focused || !!status.error || !!waitingFile || (!!hiddenSelection && !changeIntent)
     || (!draft.unknown && !!draft.lastCommit);
   return <>
-    <DockRegion region="toolbar"><SvnToolbar rev={info.data?.revision ?? 0} info={info.data} url={info.data?.url ?? null} generatedAtMs={status.data?.generatedAtMs ?? null} shown={(streamed ?? status.data?.changes)?.shown ?? null} fetching={status.isFetching} busy={writeBusy?.kind ?? busy} canRevert={!!selected && !selected.isDir && !locked} revertTitle={selected ? `备份并撤销 ${selected.rel}` : "先选择文件"} committable={eligible.length} pickedCount={pickedCount} conflicts={conflictPaths?.length ?? 0} hkOpen={hkOpen} onRefresh={refreshNow} onUpdate={() => {svnSession.set({page:"remote"});dock?.showDocument();}} onRevert={() => setRevertTarget(selected)} onCommit={() => { svnSession.set({commitOpen:!commitOpen}); dock?.showDocument(); }} onHousekeeping={() => setHkOpen(true)} onFiles={() => setSideOpen(true)} /></DockRegion>
+    <DockRegion region="toolbar"><SvnToolbar rev={info.data?.revision ?? 0} info={info.data} url={info.data?.url ?? null} generatedAtMs={status.data?.generatedAtMs ?? null} shown={(streamed ?? status.data?.changes)?.shown ?? null} fetching={status.isFetching} busy={writeBusy?.kind ?? busy} canRevert={!!selected && !selected.isDir && !locked} revertTitle={selected ? `备份并撤销 ${selected.rel}` : "先选择文件"} committable={eligible.length} pickedCount={pickedFiles.length}
+      onPatch={selectionLocked || status.isFetching ? undefined : () => void previewWorkingPatch(root, pickedFiles.map(file => file.path))} conflicts={conflictPaths?.length ?? 0} hkOpen={hkOpen} onRefresh={refreshNow} onHistory={() => svnSession.set({ page: "history", historyRevision: null })}
+      onUpdate={() => {svnSession.set({page:"remote"});dock?.showDocument();}} onRevert={() => setRevertTarget(selected)} onCommit={() => { svnSession.set({commitOpen:!commitOpen}); dock?.showDocument(); }} onHousekeeping={() => setHkOpen(true)} onFiles={() => setSideOpen(true)} /></DockRegion>
     <DockRegion region="sidebar"><ChangeList view={view} root={root} reviewed={reviewed} outdated={outdated} picked={pickedAll} busy={selectionLocked} selected={selectedPath} loading={status.isFetching} error={status.error ? friendlySvnError(status.error) : null} onSelect={pick} onOpenFile={openFile} showIgnored={showIgnored} onToggleIgnored={() => svnSession.set({showIgnored:!showIgnored})} onMarkReqAll={markReqAll} projects={workspaceProjects} /></DockRegion>
     <DockRegion region="document"><div className="vc-review-document" data-focus={focused || undefined}>
       {/* 专注导航、定位状态、提交回执、扫描异常合成一条；只有阻断性的待确认与扫描错误留在正文上方。 */}

@@ -23,6 +23,8 @@
 /* ── 顶部 ── */
 .lg-head-wrap {
   flex-shrink: 0;
+  max-height: 50%;
+  overflow: auto;
   border-bottom: 1px solid hsl(var(--border));
   background: hsl(var(--chrome));
 }
@@ -221,6 +223,8 @@
 
 /* 检索条是按需展开的浮层；切到「全文检索」模式时自动展开。 */
 .lg-search-pop { border-top: 1px solid hsl(var(--border)); }
+.lg-head-wrap > div[id] { min-width: 0; }
+.lg-detail-head .lg-btn { max-width: 100%; height: auto; min-height: 30px; white-space: normal; overflow-wrap: anywhere; }
 
 /* ── 主体 ── */
 .lg-body {
@@ -616,11 +620,12 @@
     min-width: 0;
     border-right: 0;
     flex: 1 1 45%;
-    min-height: 150px;
+    min-height: 0;
   }
   .lg-body {
     flex-direction: column;
   }
+  .lg-body .lg-detail-empty { display: none; }
   .lg-detail {
     border-top: 1px solid hsl(var(--border));
     flex: 1 1 55%;
@@ -630,6 +635,7 @@
   }
 }
 @media (max-width: 650px) {
+  .lg-head .lg-sub, .lg-head [data-freshness="live"] { display:none; }
   .lg-search-row { flex-wrap:wrap; }
   .lg-search-inp { flex-basis:calc(100% - 24px); }
   .lg-head .lg-sp { display:none; }

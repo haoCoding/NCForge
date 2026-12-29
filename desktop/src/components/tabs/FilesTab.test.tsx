@@ -55,6 +55,8 @@ vi.mock("../../lib/editorStore", () => ({
 vi.mock("../../lib/lang", () => ({
   initLang: vi.fn(async () => {}),
   ensureLang: vi.fn(),
+  langReady: () => false,
+  getLangView: () => ({ enabled: false }),
   // 文件页挂载会经过 `useLangWiring`，它在工作区变化时预热代码智能
   prepareLang: vi.fn(async () => {}),
   stopLang: vi.fn(async () => {}),
@@ -149,12 +151,12 @@ afterEach(async () => {
 describe("文件页", () => {
   it("没有工作区时保留工作台框架与打开引导，不创建编辑器", async () => {
     await render();
-    expect(container.querySelector(".wb-start h2")?.textContent).toBe("打开工作区");
+    expect(container.querySelector(".wb-start h2")?.textContent).toBe("打开工程");
     expect(container.querySelector('[data-testid="editor-pane"]')).toBeNull();
     expect(container.querySelector(".wb-root")).toBeTruthy();
     // 工程路径仍由系统文件夹选择器提供。
     expect(container.querySelector("input")).toBeNull();
-    expect(buttonByText("选择工程目录…")?.disabled).toBe(false);
+    expect(buttonByText("选择工程目录")?.disabled).toBe(false);
   });
 
   it("选文件夹后把后端返回的规范化路径写回会话，页面切到正常布局", async () => {
@@ -165,7 +167,7 @@ describe("文件页", () => {
       return [];
     });
     await render();
-    await act(async () => buttonByText("选择工程目录…")!.click());
+    await act(async () => buttonByText("选择工程目录")!.click());
     await act(async () => {});
 
     expect(mocks.invoke).toHaveBeenCalledWith("pick_folder", {
@@ -174,7 +176,7 @@ describe("文件页", () => {
     });
     expect(mocks.invoke).toHaveBeenCalledWith("set_workspace", { path: ROOT });
     expect(container.querySelector(".wb-root")).toBeTruthy();
-    expect(container.textContent).toContain("资源管理器");
+    expect(container.textContent).toContain("工程文件");
   });
 
   it("搜索入口打开顶部浮层，文件树与 NC 服务保留编辑器节点", async () => {
@@ -258,8 +260,10 @@ describe("文件页", () => {
     // 标签 + 只读徽标 + 编译按钮
     expect(container.querySelector(".wb-tab-name")?.textContent).toBe("A.java");
     expect(container.querySelector(".wb-status-warn")?.textContent).toBe("只读");
-    // 编译按钮并进了代码上下文条：文案带模块名（编译 <模块> 模块），不再叫「编译」
-    expect([...container.querySelectorAll("button")].some(b => /^编译 .+ 模块$/.test(b.textContent?.trim() ?? ""))).toBe(true);
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="编辑器布局"]')!.click());
+    const menu = document.querySelector('[role="menu"]:not([aria-hidden="true"])')!;
+    expect(menu.textContent).toContain("当前模块：modules");
+    expect([...menu.querySelectorAll('[role="menuitem"]')].some(item => item.textContent?.startsWith("编译当前模块"))).toBe(true);
     // 混合换行提示条带两个统一选项
     expect(container.textContent).toContain("混合换行");
     expect(buttonByText("统一为 CRLF 并编辑")).toBeTruthy();

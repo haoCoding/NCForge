@@ -54,8 +54,11 @@ test("code workbench production: layouts, focused groups, saved file, tree filte
         await page.goto(`http://127.0.0.1:${server.address().port}`, { waitUntil: "domcontentloaded" });
         const packages = page.getByRole("tree", { name: "包资源管理器", exact: true });
         await packages.waitFor();
-        assert.equal(await page.getByRole("button", { name: "包视图", exact: true }).getAttribute("aria-pressed"), "true");
-        const source = packages.getByText("demo", { exact: true });
+        const treeMenu = page.getByRole("button", { name: "更多资源操作", exact: true });
+        await treeMenu.click();
+        assert.equal(await page.getByRole("menuitemcheckbox", { name: "包视图", exact: true }).getAttribute("aria-checked"), "true");
+        await page.keyboard.press("Escape");
+        const source = packages.getByRole("treeitem", { name: "demo", exact: true });
         const readCount = () => page.evaluate(() => window.dbCalls.filter(call =>
           (call.cmd === "fs_list_dir" || call.cmd === "fs_package_dirs") && /[\\/]demo$/.test(call.args.path)).length);
         await page.waitForFunction(() => window.dbCalls.filter(call =>
@@ -66,22 +69,23 @@ test("code workbench production: layouts, focused groups, saved file, tree filte
         await source.click();
         await packages.getByText("A.java", { exact: true }).waitFor();
         assert.equal(await readCount(), 2, "prewarmed source opens and reopens without additional reads");
-        const project = packages.locator(".wb-row-project");
         const collapse = page.getByRole("button", { name: "全部折叠", exact: true });
         await packages.getByRole("treeitem", { name: "A.java", exact: true }).getByTitle("展开 Java 成员").click();
         await packages.getByRole("treeitem", { name: "A", exact: true }).waitFor();
         await collapse.press("Enter");
-        await project.and(page.locator('[aria-expanded="false"]')).waitFor();
+        await source.and(page.locator('[aria-expanded="false"]')).waitFor();
         assert.equal(await packages.getByRole("treeitem").count(), 1);
         assert.equal(await collapse.isDisabled(), true);
-        assert.equal(await page.getByRole("button", { name: "自动定位", exact: true }).getAttribute("aria-pressed"), "true");
-        await project.click();
+        await treeMenu.click();
+        assert.equal(await page.getByRole("menuitemcheckbox", { name: "选中并滚动", exact: true }).getAttribute("aria-checked"), "true");
+        await page.keyboard.press("Escape");
         await source.click();
         await packages.getByText("A.java", { exact: true }).waitFor();
         assert.equal(await packages.getByRole("treeitem", { name: "A", exact: true }).count(), 0);
         assert.equal(await readCount(), 2, "collapse retains the source and package index caches");
         await source.click();
-        await page.getByRole("button", { name: "文件视图", exact: true }).click();
+        await treeMenu.click();
+        await page.getByRole("menuitemcheckbox", { name: "文件视图", exact: true }).click();
         const tree = page.getByRole("tree", { name: "文件树", exact: true });
         await tree.getByText("demo", { exact: true }).click();
         await tree.getByText("A.java", { exact: true }).dblclick(); await page.locator('.wb-editor-group-slot[data-group="left"] .monaco-editor').waitFor();
@@ -112,8 +116,11 @@ test("code workbench production: layouts, focused groups, saved file, tree filte
           const measurement = await page.locator(".wb-code-surface").evaluate(element => ({ width: innerWidth, height: innerHeight, overflow: document.documentElement.scrollWidth > innerWidth, editors: Array.from(element.querySelectorAll(".wb-editor-group-slot")).filter(group => getComputedStyle(group).display !== "none").map(group => ({ ...group.getBoundingClientRect().toJSON(), readingHeight: group.querySelector(".monaco-editor")?.getBoundingClientRect().height ?? 0 })) }));
           assert.equal(measurement.overflow, false, `${theme}/${material}/${name}`); assert.ok(measurement.editors.some(rect => rect.readingHeight >= (name === "normal" ? 380 : 300)), `${name}: actual code reading height`); measurements.push({ theme, material, name, ...measurement }); await shot(name);
         }
+        await page.getByRole("button", { name: "展开资源管理器", exact: true }).click();
         await page.getByRole("button", { name: "关闭资源侧栏", exact: true }).click();
-        await page.getByRole("button", { name: /编译.*模块/, exact: false }).waitFor();
+        await page.getByRole("button", { name: "编辑器布局", exact: true }).click();
+        await page.getByRole("menuitem", { name: /^编译当前模块/ }).waitFor();
+        await page.keyboard.press("Escape");
         assert.equal(await page.locator(".monaco-editor").count(), 2, "closing the narrow sidebar retains group state");
         await shot("narrow-code");
         await page.setViewportSize({ width: 1440, height: 900 });
@@ -129,7 +136,7 @@ test("code workbench production: layouts, focused groups, saved file, tree filte
           await page.getByRole("menuitem", { name: /File18.java/ }).click();
           const pinned = left.getByRole("tab", { name: "File18.java", exact: true });
           await pinned.click({ button: "right" }); await page.getByRole("menuitem", { name: "钉住文件", exact: true }).click();
-          assert.equal(await pinned.getAttribute("data-pinned"), "true");
+          await left.locator('.wb-tab[data-pinned="true"]').filter({ has: page.getByRole("tab", { name: "File18.java", exact: true }) }).waitFor();
           await left.getByRole("tab", { name: "A.java", exact: true }).click();
           await left.getByRole("tab", { name: "A.java", exact: true }).click({ button: "right" });
           await page.getByRole("menuitem", { name: "关闭其他", exact: true }).click();
@@ -150,14 +157,22 @@ test("code workbench production: layouts, focused groups, saved file, tree filte
           await page.waitForFunction(() => window.codeWrites.some(write => write.path.endsWith("A.java") && write.text.includes("SHARED_MODEL_EDIT")));
 
           const resize = page.getByRole("separator", { name: "调整底部面板高度", exact: true });
-          await page.getByRole("tablist", { name: "底部面板", exact: true }).getByRole("tab", { name: "运行", exact: true }).click(); await page.getByRole("tab", { name: "编译输出", exact: true }).click(); await resize.press("ArrowUp");
+          const panelToggle = page.getByRole("button", { name: "显示面板", exact: true });
+          if (await panelToggle.isVisible()) await panelToggle.click();
+          const runViews = page.getByRole("button", { name: "选择运行视图", exact: true });
+          const showBuildOutput = async () => {
+            await runViews.click();
+            await page.getByRole("menuitem", { name: "编译输出", exact: true }).click();
+          };
+          await showBuildOutput(); await resize.press("ArrowUp");
           const buildHeight = await resize.getAttribute("aria-valuenow");
           await page.getByRole("tab", { name: "问题", exact: true }).click(); await resize.press("ArrowDown");
-          await page.getByRole("tablist", { name: "底部面板", exact: true }).getByRole("tab", { name: "运行", exact: true }).click(); await page.getByRole("tab", { name: "编译输出", exact: true }).click(); assert.equal(await resize.getAttribute("aria-valuenow"), buildHeight);
+          await showBuildOutput(); assert.equal(await resize.getAttribute("aria-valuenow"), buildHeight);
           await page.getByRole("button", { name: "更多底部工具", exact: true }).click(); await page.getByRole("button", { name: "固定书签", exact: true }).click(); await page.keyboard.press("Escape");
           await page.getByRole("tab", { name: "书签", exact: true }).waitFor();
           await page.getByRole("button", { name: "编辑器布局", exact: true }).click(); await page.getByRole("menuitem", { name: "锁定当前布局", exact: true }).click();
-          await page.getByRole("button", { name: /编译 .*模块/, exact: false }).click();
+          await page.getByRole("button", { name: "编辑器布局", exact: true }).click();
+          await page.getByRole("menuitem", { name: /^编译当前模块/ }).click();
           await page.getByText("编译未通过 · 1 个错误", { exact: true }).waitFor();
           await page.getByRole("button", { name: "编辑器布局", exact: true }).click();
           await page.getByRole("menuitem", { name: "编码布局", exact: true }).evaluate(element => { if (!element.classList.contains("text-primary")) throw Error("compile failure changed locked layout"); });
@@ -167,7 +182,7 @@ test("code workbench production: layouts, focused groups, saved file, tree filte
           await page.getByRole("region", { name: "源码上下文预览" }).getByText('System.out.println("B");', { exact: true }).waitFor();
           await page.getByLabel("问题范围").selectOption("file");
           await page.getByRole("button", { name: "查看工程结果", exact: true }).click();
-          await page.getByRole("tablist", { name: "底部面板", exact: true }).getByRole("tab", { name: "运行", exact: true }).click(); await page.getByRole("tab", { name: "编译输出", exact: true }).click(); await page.getByRole("button", { name: /问题定位/ }).click();
+          await showBuildOutput(); await page.getByRole("button", { name: /问题定位/ }).click();
           await page.getByRole("button", { name: /验收：方法调用错误/ }).click();
           assert.equal(await left.getByRole("tab", { name: "B.java", exact: true }).getAttribute("aria-selected"), "true");
           await page.waitForFunction(() => document.querySelector('.wb-status-host')?.textContent.includes('4:1'));
@@ -210,7 +225,8 @@ test("code workbench production: layouts, focused groups, saved file, tree filte
         if (theme === "light" && material === "classic") {
           await page.reload({ waitUntil: "domcontentloaded" });
           await tree.waitFor();
-          assert.equal(await page.getByRole("button", { name: "文件视图", exact: true }).getAttribute("aria-pressed"), "true");
+          await treeMenu.click();
+          assert.equal(await page.getByRole("menuitemcheckbox", { name: "文件视图", exact: true }).getAttribute("aria-checked"), "true");
         }
       } catch (error) { await shot("failure"); await writeFile(new URL("失败记录.json", artifacts), JSON.stringify({ errors, text: await page.locator("body").innerText(), debug:await page.evaluate(()=>({writes:window.codeWrites,calls:window.dbCalls.slice(-30),focus:document.activeElement?.outerHTML})) }, null, 2)); throw error; }
       finally { await context.close(); }

@@ -3,21 +3,29 @@ import type { PanelTab } from "../components/workspace/BottomPanel";
 import { getWorkbenchLayout, panelHeight, panelMaxHeight, updateWorkbenchLayout, useWorkbenchLayout } from "../lib/workbenchLayout";
 import { frameTask } from "../lib/frameTask";
 
+import { useRailExpanded } from "../lib/layoutStore";
+
+const viewportSize = () => ({ height: window.innerHeight, width: window.innerWidth });
+
 export function useWorkbenchGeometry(panel: PanelTab, sideKey = "files") {
   const layout = useWorkbenchLayout();
-  const [viewport, setViewport] = useState(() => window.innerHeight);
+  const [viewport, setViewport] = useState(viewportSize);
+  const expanded = useRailExpanded();
   const cleanup = useRef<(() => void) | null>(null);
   const enterAt = useRef({ side: -Infinity, bottom: -Infinity });
   useEffect(() => {
-    const resized = () => setViewport(window.innerHeight);
+    const resized = () => setViewport(viewportSize());
     window.addEventListener("resize", resized);
     return () => { window.removeEventListener("resize", resized); cleanup.current?.(); };
   }, []);
-  const bottomMax = panelMaxHeight(panel, viewport);
-  const bottomHeight = panelHeight(layout, panel, viewport);
-  const sideWidth = layout.sides[sideKey] ?? (sideKey === "search" ? 320 : sideKey === "svn" ? 280 : sideKey === "db" ? 236 : layout.side);
+  const bottomMax = panelMaxHeight(panel, viewport.height);
+  const bottomHeight = panelHeight(layout, panel, viewport.height);
+  // 预留正文和外壳边距。仅限制显示值，窗口重新放大后仍能读回该页的原宽度。
+  const sideMax = Math.max(230, Math.min(420, viewport.width - (expanded ? 144 : 64) - 558));
+  const preferred = layout.sides[sideKey] ?? (sideKey === "search" ? 320 : sideKey === "svn" ? 280 : sideKey === "db" ? 236 : layout.side);
+  const sideWidth = Math.min(sideMax, preferred);
   const setSize = (axis: "side" | "bottom", value: number) => axis === "side"
-    ? updateWorkbenchLayout({ sides: { ...getWorkbenchLayout().sides, [sideKey]: Math.max(180, Math.min(420, value)) } })
+    ? updateWorkbenchLayout({ sides: { ...getWorkbenchLayout().sides, [sideKey]: Math.max(180, Math.min(sideMax, value)) } })
     : updateWorkbenchLayout({ compact: false, heights: { ...getWorkbenchLayout().heights, [panel]: Math.max(140, Math.min(bottomMax, value)) } });
   /**
    * `capture` 来自手柄的 pointerdown：指针捕获保证拖出 WebView 之后仍能收到
@@ -65,5 +73,5 @@ export function useWorkbenchGeometry(panel: PanelTab, sideKey = "files") {
     if (event.key !== grow && event.key !== shrink) return;
     event.preventDefault(); setSize(axis, (axis === "side" ? sideWidth : bottomHeight) + (event.key === grow ? 10 : -10));
   };
-  return { layout, sideWidth, bottomHeight, bottomMax, resize, onSeparatorKey };
+  return { layout, sideWidth, sideMax, bottomHeight, bottomMax, resize, onSeparatorKey };
 }

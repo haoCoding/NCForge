@@ -37,6 +37,14 @@ it("failure stays findable after collapse and remount, with real steps and proje
   expect(document.querySelector('[role="dialog"]')?.textContent).toContain("任务记录");
 });
 
+it("空闲时从菜单打开开发任务，关闭后焦点回到可见入口", async () => {
+  developmentFlowStore.set({ state: "idle" });
+  await act(async () => root.render(<><button aria-label="应用菜单" /><DevelopmentTaskEntry /></>));
+  await act(async () => openDevelopmentTask());
+  await act(async () => button("关闭开发任务详情").click());
+  expect(document.activeElement).toBe(button("应用菜单"));
+});
+
 it("Escape closes the nonmodal panel and returns focus to its trigger", async () => {
   await act(async () => root.render(<DevelopmentTaskEntry />));
   await act(async () => button("开发未完成").click());

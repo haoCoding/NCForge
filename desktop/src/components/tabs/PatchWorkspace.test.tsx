@@ -103,6 +103,19 @@ async function withWorkspace(run: (host: HTMLDivElement, render: () => Promise<v
   }
 }
 
+it("存在落位冲突时自动展开检查，手动收起后仍能重复查看文件", async () => {
+  await withWorkspace(async host => {
+    const details = host.querySelector<HTMLDetailsElement>(".pk-options")!;
+    expect(details.open).toBe(true);
+    const file = host.querySelector<HTMLButtonElement>(".pk-list .pk-fn")!;
+    for (let i = 0; i < 2; i++) {
+      details.open = false;
+      await act(async () => file.click());
+      expect(details.open).toBe(true);
+    }
+  });
+});
+
 it("按产物和来源筛选，批选只改变展开且无冲突的组，并同步左侧勾选", async () => {
   await withWorkspace(async host => {
     const search = host.querySelector<HTMLInputElement>('input[aria-label="筛选落位"]')!;

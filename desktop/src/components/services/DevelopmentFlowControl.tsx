@@ -8,9 +8,9 @@ import { Dialog, DialogHeader, DialogTitle } from "../ui/dialog";
 import { Icon } from "../ui/icon";
 import "../../development-flow.css";
 
-interface Props { onChanged?: () => void; compileAll?: (root?: string | null) => Promise<boolean>; disabled?: boolean; placement?: "panel" | "editor"; }
+interface Props { showConfiguration?: boolean; onChanged?: () => void; compileAll?: (root?: string | null) => Promise<boolean>; disabled?: boolean; placement?: "panel" | "editor"; }
 /** 代码工具栏与服务标签行共用入口，执行仍由会话持有。 */
-export function DevelopmentFlowControl({ onChanged, compileAll, disabled = false, placement = "panel" }: Props) {
+export function DevelopmentFlowControl({ onChanged, compileAll, disabled = false, placement = "panel", showConfiguration = true }: Props) {
   const flow = useDevelopmentFlow(onChanged, compileAll);
   // 只在入口限制变化时更新，后台下载等无关任务的进度不应重绘开发控件。
   const controlsBusy = useSyncExternalStore(subscribeOperations, developmentControlsBusy, () => false);
@@ -39,7 +39,7 @@ export function DevelopmentFlowControl({ onChanged, compileAll, disabled = false
       {flow.running ? flow.snapshot.state === "cancelling" ? "取消中…" : "开发中…" : "开始开发"}
     </button>
     {locked && !flow.running && placement === "panel" && <span className="text-xs text-muted-foreground">{title}</span>}
-    <button type="button" className="sv-icon-btn" aria-label="配置开始开发流程" title="配置开始开发流程" disabled={!flow.root || flow.running} onClick={edit}><Icon name="settings" size={16} /></button>
+    {showConfiguration && <button type="button" className="sv-icon-btn" aria-label="配置开始开发流程" title="配置开始开发流程" disabled={!flow.root || flow.running} onClick={edit}><Icon name="settings" size={16} /></button>}
     <Dialog open={open} onClose={() => setOpen(false)} ariaLabel="开始开发流程设置">
       <DialogHeader><DialogTitle>开始开发</DialogTitle><button type="button" className="sv-icon-btn" aria-label="关闭开发流程设置" onClick={() => setOpen(false)}><Icon name="close" size={16} /></button></DialogHeader>
       <p className="development-note">按顺序完成准备与启动，失败或取消时停止后续步骤。</p>

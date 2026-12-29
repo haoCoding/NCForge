@@ -1,6 +1,7 @@
 import { MenuItem } from "../ui/Menu";
 import { LayoutMenu } from "../layout/HeaderMenus";
-import { TaskMenu } from "./TaskMenu";
+import { TaskItems } from "./TaskMenu";
+import { listCommands } from "../../lib/commandRegistry";
 import { getSession, setSession, useWorkspaceSelector } from "../../lib/workspaceSession";
 import { emptyEditorGroups, swapEditorGroups, type EditorGroupId } from "../../lib/editorGroups";
 import { swapGroupNavigation } from "../../lib/navHistory";
@@ -29,9 +30,11 @@ export function EditorGroupTools({ root, session, compiling, canCompile, onCompi
       {([['left', '左组'], ['right', '右组']] as const).map(([id, name]) => <button key={id} type="button" disabled={!groups?.[id].length} aria-pressed={groups?.focused === id} title={`聚焦${name} · ${tabKeyLabel(id)}`} onClick={() => focus(id)}>{name}</button>)}
     </div> : <span className="wb-editor-tools-label">代码</span>}
     <span className="wb-editor-tools-spacer" />
-    <DevelopmentFlowControl placement="editor" compileAll={compileAll} disabled={compiling} />
-    <TaskMenu root={root} compiling={compiling} compile={{ module, reason, run: onCompile }} />
-    <LayoutMenu editorActions={close => <>
+    <DevelopmentFlowControl placement="editor" compileAll={compileAll} disabled={compiling} showConfiguration={false} />
+    <LayoutMenu taskActions={close => <>
+        <ConfigureDevelopment close={close} />
+        <TaskItems root={root} compiling={compiling} compile={{ module, reason, run: onCompile }} close={close} />
+      </>} editorActions={close => <>
         {split && <>
           <MenuItem label="聚焦左编辑器组" disabled={!groups?.left.length} active={groups?.focused === "left"} onClick={() => { close(); focus("left"); }} />
           <MenuItem label="聚焦右编辑器组" disabled={!groups?.right.length} active={groups?.focused === "right"} onClick={() => { close(); focus("right"); }} />
@@ -46,4 +49,10 @@ export function EditorGroupTools({ root, session, compiling, canCompile, onCompi
         {reading && <MenuItem label="固定文件结构" checked={reading.pinned} disabled={!canOutline} onClick={() => { close(); reading.onTogglePinned(); }} />}
       </>} />
   </div>;
+}
+
+function ConfigureDevelopment({ close }: { close: () => void }) {
+  const configure = listCommands().find(command => command.id === "development.configure");
+  return <MenuItem label="配置开始开发流程" icon="settings" disabled={!configure || configure.enabled?.() === false}
+    onClick={() => { close(); void configure?.run(); }} />;
 }

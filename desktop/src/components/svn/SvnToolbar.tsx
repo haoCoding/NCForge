@@ -3,7 +3,7 @@ import { FreshnessBadge } from "../ui/FreshnessBadge";
 import { Menu, MenuItem } from "../ui/Menu";
 import type { SvnInfo } from "../../lib/svn";
 import { SvnContextMenu } from "./SvnContextMenu";
-import { openPatchPage } from "../../lib/svnSession";
+import { openPatchPage, svnSession } from "../../lib/svnSession";
 
 /**
  * 版本控制页顶部工具条。
@@ -36,6 +36,7 @@ export function SvnToolbar({
   pickedCount = committable,
   onHistory,
   onFiles,
+  onPatch,
 }: {
   rev: number;
   url: string | null;
@@ -57,6 +58,7 @@ export function SvnToolbar({
   info?: SvnInfo;
   pickedCount?: number;
   onHistory?: () => void;
+  onPatch?: () => void;
   onFiles?: () => void;
 }) {
   return (
@@ -75,9 +77,9 @@ export function SvnToolbar({
           className="vc-scan-freshness"
         />
       )}
-      <button type="button" className="vc-btn" aria-busy={fetching || undefined} disabled={fetching} onClick={onRefresh}>
-        <Icon name={fetching ? "spinner" : "refresh"} size={16} className={fetching ? "animate-spin" : undefined} />
-        {fetching ? "刷新中…" : "刷新"}
+      <button type="button" className="vc-btn vc-pack" disabled={!pickedCount || !onPatch} onClick={onPatch}
+        title={pickedCount ? "将勾选的文件带入打包清单" : "先在本地改动中勾选文件"}>
+        <Icon name="package" size={16} />打包补丁
       </button>
       <button
         type="button"
@@ -106,7 +108,7 @@ export function SvnToolbar({
           aria-label="更多版本控制操作"
           aria-haspopup="menu"
           aria-expanded={open}
-          title="撤销与备份维护"
+          title="更多版本控制操作"
           onClick={toggle}
         >
           <Icon name="more" size={16} />
@@ -114,9 +116,11 @@ export function SvnToolbar({
       )}>
         {(close) => (
           <>
+            <MenuItem label={fetching ? "刷新中…" : "刷新改动"} icon="refresh" disabled={fetching} onClick={() => { close(); onRefresh(); }} />
+            <MenuItem label="按需求审查" icon="check" onClick={() => { close(); svnSession.set({ page: "req" }); }} />
             <MenuItem label="查看远端更新" icon="download" onClick={()=>{close();onUpdate();}} />
             {onHistory && <MenuItem label="工作副本历史" icon="history" onClick={() => { close(); onHistory(); }} />}
-            <MenuItem label="打包 NC 补丁" icon="package" onClick={() => { close(); openPatchPage(); }} />
+            <MenuItem label="打开补丁打包工作台" icon="package" onClick={() => { close(); openPatchPage(); }} />
             <MenuItem
               label={<span title={revertTitle}>撤销当前改动</span>}
               icon="trash"

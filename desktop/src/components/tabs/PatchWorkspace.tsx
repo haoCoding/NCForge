@@ -1,5 +1,5 @@
 import { DockRegion } from "../workspace/WorkbenchDock";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import "../../patch.css";
 import { Icon } from "../ui/icon";
 import { FreshnessBadge } from "../ui/FreshnessBadge";
@@ -26,7 +26,7 @@ import { useCheckGuard } from "../../hooks/useCheckGuard";
 import { usePatchDraftPersist } from "../../hooks/usePatchDraftPersist";
 import { loadPatchDraft } from "../../lib/patchDraft";
 import { useWorkspaceRoot } from "../../lib/workspaceSession";
-import { baseName, buildStageTree } from "../../lib/patchTree";
+import { buildStageTree } from "../../lib/patchTree";
 import { groupPatchOutputs, hasOutputConflict } from "../../lib/patchOutputs";
 import {
   PATCH_RESCAN_REQUIRED,
@@ -38,14 +38,14 @@ import {
 import { keyOf } from "../../lib/svn";
 
 /** 左侧 SVN 改动与右侧 ZIP 落位共用一套勾选状态。 */
-export function PatchWorkspace({ onNavigate }: { onNavigate: (tab: string) => void }) {
+export function PatchWorkspace({ onNavigate, onBack }: { onNavigate: (tab: string) => void; onBack?: () => void }) {
   // 页面是保活的：切工程时它不会自己重挂载。按 root 换 key 强制重来一遍，
   // 草稿状态机才能整体落到新工作区（旧草稿由 hook 在卸载时补写）。
   const root = useWorkspaceRoot();
-  return <PatchPanel key={root ?? ""} root={root} onNavigate={onNavigate} />;
+  return <PatchPanel key={root ?? ""} root={root} onNavigate={onNavigate} onBack={onBack} />;
 }
 
-function PatchPanel({ root, onNavigate }: { root: string | null; onNavigate: (tab: string) => void }) {
+function PatchPanel({ root, onNavigate, onBack }: { root: string | null; onNavigate: (tab: string) => void; onBack?: () => void }) {
   const [initial] = useState(() => loadPatchDraft(root));
   /** 手动改判层：path → hyext / 标准层。层判错的唯一自救手段（见 ItemDetail）。 */
   const [layers, setLayers] = useState<Map<string, "hy" | "std">>(() => new Map(initial?.layers ?? []));
@@ -62,6 +62,7 @@ function PatchPanel({ root, onNavigate }: { root: string | null; onNavigate: (ta
   const [filter, setFilter] = useState<FilterKey>("all");
   const [selected, setSelected] = useState<string | null>(null);
   const [tab, setTab] = useState<PatchTab>("stage");
+  const details = useRef<HTMLDetailsElement>(null);
   const [rejectedScan, setRejectedScan] = useState<string | null>(null);
 
   const items: PatchItem[] = useMemo(() => scan.data?.items ?? [], [scan.data]);
@@ -157,16 +158,10 @@ function PatchPanel({ root, onNavigate }: { root: string | null; onNavigate: (ta
   return (
     <div className="pk-page">
       <DockRegion region="toolbar"><div className="pk-head">
+        {onBack && <button type="button" className="pk-btn pk-back" aria-label="返回版本控制" title="返回版本控制" onClick={onBack}><Icon name="arrowLeft" size={16} /></button>}
         <h1>补丁打包</h1>
         <PatchHealth />
-        <OutRootField
-          value={defaults.data?.outRoot ?? null}
-          detected={scan.data?.outRoots ?? []}
-          candidates={defaults.data?.outRootCandidates ?? []}
-        />
-        <span className="pk-kv pk-kv--dir" title={build.dir || "还没选输出目录"}>
-          输出到 <b>{build.dir ? baseName(build.dir) : "未设置"}</b>
-        </span>
+
         <span className="pk-sp" />
         {(scan.data || scan.isError) && (
           <FreshnessBadge
@@ -187,8 +182,11 @@ function PatchPanel({ root, onNavigate }: { root: string | null; onNavigate: (ta
         <PatchNotices error={err} problems={scan.data?.problems ?? []} />
         {build.result && <BuildBanner result={build.result} onRelease={release.envs ? openReleasePage : undefined} />}
         <ReleaseLayer release={release} onShowRecent={() => setTab("recent")} />
-      </DockRegion>
-      <DockRegion region="sidebar">
+        <div className="pk-form-scroll">
+        <section className="pk-form-sheet">
+          <h2>生成补丁包</h2>
+          <p>勾选本地改动，填写说明，生成可发版的 ZIP 包。</p>
+          <h3>选择文件 <small>已选 {chosen.length} 项</small></h3>
         <PatchList
           error={validation.errors.files}
           focusRef={validation.filesRef}
@@ -204,19 +202,23 @@ function PatchPanel({ root, onNavigate }: { root: string | null; onNavigate: (ta
           onFilter={setFilter}
           onToggle={toggle}
           onToggleGroup={toggleGroup}
-          onSelect={setSelected}
+          onSelect={path => {
+            setSelected(path);
+            setTab("stage");
+            // 用户可以手动折叠，重复点同一文件时也要再次展开并露出详情。
+            if (details.current) {
+              details.current.open = true;
+              details.current.scrollIntoView?.({ block: "nearest" });
+            }
+          }}
         />
-
-      </DockRegion>
-      <DockRegion region="document">
-        <div className="pk-right">
+        <PatchDescription value={build.desc} onChange={build.setDesc} error={validation.errors.desc} inputRef={validation.descRef}/>
+        <details ref={details} className="pk-options" open={!!conflicts || stale || !!selected || tab !== "stage" || !!tablesMissing}>
+          <summary>打包详情与检查 <span title={build.zipName}>{build.zipName}</span></summary>
+          <OutRootField value={defaults.data?.outRoot ?? null} detected={scan.data?.outRoots ?? []} candidates={defaults.data?.outRootCandidates ?? []} />
+          <div className="pk-right">
           <div className="pk-tabs">
             <PatchTabButtons tab={tab} onTab={setTab} tablesMissing={tablesMissing} showRecent={!!release.envs} />
-            <span className="pk-sp" />
-            <PatchDescription value={build.desc} onChange={build.setDesc} error={validation.errors.desc} inputRef={validation.descRef}/>
-            <span className="pk-zipname" title={build.zipName}>
-              {build.zipName}
-            </span>
           </div>
 
           {tab === "stage" ? (
@@ -240,7 +242,7 @@ function PatchPanel({ root, onNavigate }: { root: string | null; onNavigate: (ta
               ) : (
                 <div className="pk-detail pk-detail-empty">
                   <Icon name="info" size={16} />
-                  点左侧文件名看它的模块、产物与落位依据
+                  点击上方文件名，查看模块、产物与落位依据
                 </div>
               )}
             </div>
@@ -257,7 +259,9 @@ function PatchPanel({ root, onNavigate }: { root: string | null; onNavigate: (ta
             <TableCheck files={chosenPaths} onResult={setCheck} onNavigate={onNavigate} />
           )}
         </div>
-
+        </details>
+        </section>
+        </div>
       <PatchActions
         dirError={validation.errors.dir}
         dirRef={validation.dirRef}

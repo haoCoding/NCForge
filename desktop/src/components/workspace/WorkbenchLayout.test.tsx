@@ -55,6 +55,23 @@ describe("工作台任务布局", () => {
     act(() => selectWorkbenchLayout("debug")); expect(host.querySelector<HTMLElement>(".wb-bottom")?.style.height).toBe("260px");
     act(() => selectWorkbenchLayout("code")); expect(host.querySelector<HTMLElement>(".wb-bottom")?.style.height).toBe("200px");
   });
+  it("缩窄时临时限制侧栏，恢复宽窗时保留原有拖动宽度", () => {
+    const initial = window.innerWidth;
+    const resize = (width: number) => act(() => {
+      window.innerWidth = width;
+      window.dispatchEvent(new Event("resize"));
+    });
+    try {
+      updateWorkbenchLayout({ sides: { files: 420 } });
+      act(() => renderFrame());
+      const separator = host.querySelector('[aria-label="调整侧栏宽度"]')!;
+      resize(920);
+      expect(Number(separator.getAttribute("aria-valuenow"))).toBeLessThanOrEqual(300);
+      expect(getWorkbenchLayout().sides.files).toBe(420);
+      resize(1440);
+      expect(separator.getAttribute("aria-valuenow")).toBe("420");
+    } finally { resize(initial); }
+  });
   it("工程搜索浮层保留树宽度，文件树和数据库分别恢复宽度", () => {
     act(() => renderFrame());
     const separator = () => host.querySelector<HTMLElement>('[aria-label="调整侧栏宽度"]')!;

@@ -5,7 +5,7 @@ import { useViewActive } from "../../lib/viewActivity";
 import { isImeComposing } from "../../lib/utils";
 
 /** 次要操作在视口内展开，短结果区不会裁切。子组件保活，让其弹窗及比对状态独立于浮层。 */
-export function ResultSecondaryActions({ children }: { children: ReactNode }) {
+export function ResultSecondaryActions({ children }: { children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState({ left: 0, top: 0, maxHeight: 0 });
   const anchor = useRef<HTMLButtonElement>(null), panel = useRef<HTMLDivElement>(null);
@@ -40,8 +40,9 @@ export function ResultSecondaryActions({ children }: { children: ReactNode }) {
       window.removeEventListener("keydown", key); window.removeEventListener("resize", resize); window.removeEventListener("scroll", outside, true);
     };
   }, [open]);
+  const close = () => { setOpen(false); anchor.current?.focus({ preventScroll: true }); };
   return <>
     <button ref={anchor} type="button" className="dbx-ibtn" aria-label="更多结果操作" title="更多结果操作" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(value => !value)}><Icon name="more" size={16} /></button>
-    {createPortal(<div ref={panel} hidden={!open} className="dbx-result-secondary-popover" role="dialog" aria-label="更多结果操作" style={position}>{children}</div>, document.body)}
+    {createPortal(<div ref={panel} hidden={!open} className="dbx-result-secondary-popover" role="dialog" aria-label="更多结果操作" style={position}>{children(close)}</div>, document.body)}
   </>;
 }

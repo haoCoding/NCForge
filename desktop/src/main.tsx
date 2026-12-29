@@ -38,6 +38,7 @@ import "./workbench-material.css";
 import "./workbench-quality.css";
 import "./workbench-refinement.css";
 import "./micro-motion.css";
+import "./workbench-simplified.css";
 
 // 启动即应用已保存的主题，避免首帧闪烁。
 document.documentElement.classList.toggle("dark", getStoredTheme() === "dark");

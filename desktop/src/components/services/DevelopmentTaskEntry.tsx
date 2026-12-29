@@ -16,6 +16,13 @@ export function DevelopmentTaskEntry() {
   const state = useSyncExternalStore(developmentFlowStore.subscribe, () => developmentFlowStore.get().state);
   const [open, setOpen] = useState(false), id = useId();
   const trigger = useRef<HTMLButtonElement>(null), panel = useRef<HTMLElement>(null);
+  const restoreTriggerFocus = () => {
+    // 空闲时标题栏只显示应用菜单，关闭详情后回到仍可见的入口。
+    const control = developmentFlowStore.get().state === "idle"
+      ? document.querySelector<HTMLButtonElement>('[aria-label="应用菜单"]') ?? trigger.current
+      : trigger.current;
+    control?.focus();
+  };
   useEffect(() => {
     const show = () => setOpen(true);
     window.addEventListener("ncforge-development-open", show);
@@ -31,11 +38,11 @@ export function DevelopmentTaskEntry() {
     panel.current?.querySelector<HTMLButtonElement>("button")?.focus();
     const outside = (e: PointerEvent) => { if (!panel.current?.contains(e.target as Node) && !trigger.current?.contains(e.target as Node)) setOpen(false); };
     // 重试成功会移除重试按钮并把焦点落到 body；此时 Escape 仍应关闭当前详情。
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !isImeComposing(e) && (panel.current?.contains(document.activeElement) || document.activeElement === trigger.current || document.activeElement === document.body)) { e.preventDefault(); e.stopPropagation(); setOpen(false); trigger.current?.focus(); } };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !isImeComposing(e) && (panel.current?.contains(document.activeElement) || document.activeElement === trigger.current || document.activeElement === document.body)) { e.preventDefault(); e.stopPropagation(); setOpen(false); restoreTriggerFocus(); } };
     document.addEventListener("pointerdown", outside); document.addEventListener("keydown", key);
     return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", key); };
   }, [open]);
-  const close = () => { setOpen(false); trigger.current?.focus(); };
+  const close = () => { setOpen(false); restoreTriggerFocus(); };
   return <>
     <button ref={trigger} type="button" className="development-task-entry" data-state={state} aria-label={labels[state]} aria-expanded={open} aria-controls={id} aria-haspopup="dialog" title="开发任务：跨页面查看进度与结果" onClick={() => setOpen(v => !v)}>
       <Icon name={state === "failed" ? "alertTriangle" : state === "success" ? "check" : "activity"} size={16} /><span>{labels[state]}</span>

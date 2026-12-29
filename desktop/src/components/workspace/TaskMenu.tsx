@@ -9,7 +9,9 @@ import { listTasks, runTask, STEP_SHORT } from "../../lib/ncTasks";
  * 标签条上的「任务」下拉：内置的编译/投送/重启/补丁组合，加上本工作区自定义的任务。
  * 任务定义在设置 → 任务里维护；这里只负责运行，不提供任意命令输入。
  */
-export function TaskMenu({ root, compiling, compile }: { root: string; compiling: boolean; compile?: { module: string | null; reason: string | null; run: () => void } }) {
+type TaskOptions = { root: string; compiling: boolean; compile?: { module: string | null; reason: string | null; run: () => void } };
+
+export function TaskMenu({ root, compiling, compile }: TaskOptions) {
   const running=useOperationActive("nc.task");
   const menu = (
     <Menu
@@ -36,7 +38,21 @@ export function TaskMenu({ root, compiling, compile }: { root: string; compiling
         </Button>
       )}
     >
-      {(close) => <>
+      {close => <TaskItems root={root} compiling={compiling} compile={compile} close={close} />}
+    </Menu>
+  );
+  return compile ? <div className="wb-compile-split">
+    <button type="button" className="wb-compile-primary" disabled={compiling || running || !!compile.reason}
+      title={compile.reason ?? `编译 ${compile.module} 模块，未保存修改会先提示确认`} onClick={compile.run}>
+      <Icon name={compiling ? "spinner" : "hammer"} size={16} className={compiling ? "animate-spin" : undefined} />
+      <span>{compiling ? "编译中…" : compile.module ? `编译 ${compile.module} 模块` : "编译当前模块"}</span>
+    </button>{menu}
+  </div> : menu;
+}
+
+export function TaskItems({ root, compiling, compile, close }: TaskOptions & { close: () => void }) {
+  const running = useOperationActive("nc.task");
+  return <>
         {compile && <p className="wb-menu-caption">当前模块：{compile.module ?? "未选择"}</p>}
         {listTasks(root).map((t) => (
           <MenuItem
@@ -51,14 +67,5 @@ export function TaskMenu({ root, compiling, compile }: { root: string; compiling
             }}
           />
         ))}
-      </>}
-    </Menu>
-  );
-  return compile ? <div className="wb-compile-split">
-    <button type="button" className="wb-compile-primary" disabled={compiling || running || !!compile.reason}
-      title={compile.reason ?? `编译 ${compile.module} 模块，未保存修改会先提示确认`} onClick={compile.run}>
-      <Icon name={compiling ? "spinner" : "hammer"} size={16} className={compiling ? "animate-spin" : undefined} />
-      <span>{compiling ? "编译中…" : compile.module ? `编译 ${compile.module} 模块` : "编译当前模块"}</span>
-    </button>{menu}
-  </div> : menu;
+      </>;
 }

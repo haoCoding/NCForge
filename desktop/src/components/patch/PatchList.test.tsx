@@ -52,7 +52,7 @@ const mount = async ({ picked, keyword = "", items = ITEMS }: { picked: Set<stri
         filter="all"
         selected={null}
         onKeyword={() => {}}
-        onFilter={() => {}}
+        onFilter={onFilter}
         onToggle={onToggle}
         onToggleGroup={onGroup}
         onSelect={onSelect}
@@ -62,6 +62,7 @@ const mount = async ({ picked, keyword = "", items = ITEMS }: { picked: Set<stri
 };
 
 const onGroup = vi.fn();
+const onFilter = vi.fn();
 const onToggle = vi.fn();
 const onSelect = vi.fn();
 
@@ -79,6 +80,16 @@ const link = (text: string) =>
     | undefined;
 
 describe("PatchList 批量条", () => {
+  it("状态筛选保留计数，同模块已全选时只保留清空操作", async () => {
+    const items = ITEMS.slice(0, 2);
+    await mount({ picked: new Set(items.map(item => item.path)), items });
+    const filter = container.querySelector<HTMLSelectElement>('[aria-label="按状态筛选补丁文件"]')!;
+    expect(filter.options[1].textContent).toBe("已勾（2）");
+    await act(async () => { filter.value = "problem"; filter.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(onFilter).toHaveBeenCalledWith("problem");
+    expect([...bar()!.querySelectorAll("button")].map(b => b.textContent)).toEqual(["清空"]);
+    expect(container.querySelector(".pk-grp button")).toBeNull();
+  });
   it("长文件名保留完整提示，查看详情与勾选互不触发，编译状态仍可读", async () => {
     const long = item("很长的业务模块/VeryLongBusinessOperationModel.java");
     const upm = item("ic/META-INF/aiercrossborrow.upm", { section: "upm", layer: null });

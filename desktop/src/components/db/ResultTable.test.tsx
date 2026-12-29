@@ -38,6 +38,18 @@ beforeEach(() => {
   document.body.appendChild(host);
 });
 
+it("查看单元格详情时收起更多操作，避免挡住详情", () => {
+  act(() => { root = createRoot(host); root.render(<ResultTable columns={columns} rows={[["采购", 1]]} meta="1 行" table="T" />); });
+  const more = host.querySelector<HTMLButtonElement>('[aria-label="更多结果操作"]')!;
+  act(() => more.click());
+  const popup = document.querySelector<HTMLElement>('[role="dialog"][aria-label="更多结果操作"]')!;
+  expect(popup.hidden).toBe(false);
+  act(() => popup.querySelector<HTMLButtonElement>('[title^="单元格详情"]')!.click());
+  expect(popup.hidden).toBe(true);
+  expect(host.querySelector('[role="region"][aria-label="单元格详情"]')).not.toBeNull();
+  expect(document.activeElement).toBe(more);
+});
+
 it("比对入口保留快照、独立文档和关联，完整 SQL 可读取",async()=>{
   const onRelated=vi.fn();
   const rows=[["a",1]],snapshot={source:"测试库 / 表 T",sql:"select * from T",at:1,complete:false,columns,rows};

@@ -84,6 +84,7 @@ async function materialIdentity(page, scene) {
       if (appearance === 'glass') assert(shell.image.includes('radial-gradient'), '玻璃应保留柔光底色');
       else assert.equal(shell.image, 'none', '经典不使用玻璃柔光');
       if (scene === 'table') {
+        if (!await page.getByRole('dialog', { name: '更多结果操作', exact: true }).isVisible()) await page.getByRole('button', { name: '更多结果操作', exact: true }).click();
         await page.getByRole('button', { name: '导出数据', exact: true }).click();
         await page.getByRole('menuitem', { name: '当前结果…', exact: true }).waitFor();
         const menu = await styles('.wb-ctx[role=menu],.ui-surface[role=menu]');
@@ -93,6 +94,7 @@ async function materialIdentity(page, scene) {
       let popup = null;
       if (!production || scene === 'table') {
         if (production) {
+          if (!await page.getByRole('dialog', { name: '更多结果操作', exact: true }).isVisible()) await page.getByRole('button', { name: '更多结果操作', exact: true }).click();
           await page.getByRole('button', { name: '导出数据', exact: true }).click();
           await page.getByRole('menuitem', { name: '当前结果…', exact: true }).click();
         } else await page.getByRole('button', { name: '方案说明', exact: true }).click();
@@ -171,6 +173,7 @@ try {
     await materialIdentity(page, scene);
     if (scene === 'table') {
       const item = name => page.getByRole('menuitem', { name, exact: true });
+      if (!await page.getByRole('dialog', { name: '更多结果操作', exact: true }).isVisible()) await page.getByRole('button', { name: '更多结果操作', exact: true }).click();
       await page.getByRole('button', { name: '导出数据', exact: true }).click();
       await item('当前结果…').waitFor();
       await capture(page, '05-export-menu');
@@ -179,6 +182,7 @@ try {
       await output.waitFor();
       assert.notEqual(await output.evaluate(el => getComputedStyle(el).boxShadow), 'none');
       await page.getByRole('button', { name: '关闭输出窗口', exact: true }).click();
+      if (!await page.getByRole('dialog', { name: '更多结果操作', exact: true }).isVisible()) await page.getByRole('button', { name: '更多结果操作', exact: true }).click();
       await page.getByRole('button', { name: '导入到此表', exact: true }).click();
       const importing = page.getByRole('dialog', { name: '导入数据到 PO_ARRIVEORDER', exact: true });
       await importing.waitFor();

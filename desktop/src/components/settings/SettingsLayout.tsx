@@ -6,8 +6,7 @@ import { EmptyState } from "../ui/EmptyState";
 import { clearSettingsRequest, useSettingsRequest } from "../../lib/settingsJump";
 import { revealSetting, searchSettings } from "../../lib/settingsSearch";
 import { useSettingsIndex } from "../../hooks/useSettingsIndex";
-import { BP_SM } from "../../lib/layoutBreakpoints";
-import { setSideOpen, useSideOpen } from "../../lib/layoutStore";
+import { isSidebarDrawer, setSideOpen, useSideOpen } from "../../lib/layoutStore";
 import { isImeComposing } from "../../lib/utils";
 import { useViewActive } from "../../lib/viewActivity";
 import { useSettingsCategoryWheel } from "./useSettingsCategoryWheel";
@@ -62,7 +61,7 @@ export function SettingsLayout({ sections }: { sections: SettingsSection[] }) {
     if (!searching && body.current) positions.current.set(selected, body.current.scrollTop);
     setSelected(section);
     setQuery("");
-    const narrow = !keepSidebar && window.matchMedia?.(`(max-width: ${BP_SM}px)`).matches;
+    const narrow = !keepSidebar && isSidebarDrawer();
     // 抽屉退出后不能把焦点留在隐藏分类上；沿用定位逻辑将焦点移到正文。
     const next = id || narrow || searching ? { section, id, nonce: Date.now(), highlight: Boolean(id) } : null;
     // 置空 flash 会取消清理定时器，残留跳转请求必须在这里清掉，否则键位页会按旧请求重新武装采集。

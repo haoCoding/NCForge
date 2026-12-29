@@ -160,9 +160,9 @@ export function ResultTable({ columns, columnKeys, rows, originalRows, meta, tab
           onClick={()=>setFilterOpen(v=>!v)}><Icon name="search" size={16} /><span>筛选已加载行</span></button>
         <ResultDisplayOptions visible={visible.length} total={columns.length} templateLayoutKey={templateLayoutKey} layout={layout} onChange={setLayoutOnly} onColumns={() => setColumnOpen(true)} onFit={fitAll} />
         {typeof tools === "function" ? tools(edit) : tools}
-        <span className="dbx-action-rule" />{transfer}
-        <button type="button" className="dbx-btn ghost" data-on={detail || undefined} title="单元格详情 · F4" aria-label="单元格详情" aria-pressed={detail} onClick={()=>setDetail(!detail)}><Icon name="cellInspect" size={16} /></button>
-        <ResultSecondaryActions>
+        <ResultSecondaryActions>{close => <>
+            {transfer}
+            <button type="button" className="dbx-btn ghost" title="单元格详情 · F4" aria-pressed={detail} onClick={() => { close(); setDetail(!detail); }}><Icon name="cellInspect" size={16} />单元格详情</button>
             {requery && currentMatch && <button type="button" className="dbx-btn ghost" onClick={() => requery(currentMatch)}>数据库重查</button>}
             {onRelated && (requery || !snapshot) && sel && !edit?.isDraftRow?.(sel.r) && <button type="button" className="dbx-btn ghost" aria-label="关联记录" onClick={() => onRelated(rows[sel.r])}><Icon name="relation" size={16} />关联记录</button>}
             {edit?.onEditMany && <button type="button" className="dbx-btn ghost" disabled={!bounds} onClick={() => setFillOpen(true)}>填充选区…</button>}
@@ -172,7 +172,7 @@ export function ResultTable({ columns, columnKeys, rows, originalRows, meta, tab
             <button type="button" className="dbx-btn ghost" title="跳转到行列 · Ctrl+G" aria-label="跳转到行列" disabled={!order.length || !visible.length} onClick={openJump}><Icon name="target" size={16} />跳转</button>
             {snapshot && <ResultSource snapshot={snapshot} meta={meta} review={review && { ...review, layout }} />}
             {settings}
-        </ResultSecondaryActions>
+        </>}</ResultSecondaryActions>
         </div>
       </div>;
     return toolbarTarget ? createPortal(controls, toolbarTarget) : controls;

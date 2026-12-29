@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { BP_SM } from "./layoutBreakpoints";
+import { BP_MD } from "./layoutBreakpoints";
 
 /**
  * 工作台外壳的开合状态（侧栏）。
@@ -8,7 +8,7 @@ import { BP_SM } from "./layoutBreakpoints";
  * Ctrl+B、命令面板——它们不在同一棵组件树的上下游。记住上次的开合，重启后保持。
  */
 const KEY = "ncforge-side-open";
-/** 主导航栏展开态：默认收起（图标栏），展开后显示中文页名。 */
+/** 主导航栏展开态：宽窗默认展开，窄窗临时收起。 */
 const RAIL_KEY = "ncforge-rail-expanded";
 
 function load(): boolean {
@@ -21,7 +21,7 @@ function load(): boolean {
 
 function loadRail(): boolean {
   try {
-    return localStorage.getItem(RAIL_KEY) === "1";
+    return localStorage.getItem(RAIL_KEY) !== "0";
   } catch {
     return false;
   }
@@ -35,15 +35,19 @@ const sideListeners = new Set<() => void>();
 let railExpanded = loadRail();
 const listeners = new Set<() => void>();
 
+// 窄窗只临时收紧导航，不覆盖用户在宽窗下选择的显示方式。
+const compactRail = globalThis.matchMedia?.("(max-width: 1079px)");
 function subscribe(cb: () => void): () => void {
+  compactRail?.addEventListener?.("change", cb);
   listeners.add(cb);
   return () => {
+    compactRail?.removeEventListener?.("change", cb);
     listeners.delete(cb);
   };
 }
 
 function sidebarMedia() {
-  return drawerMedia ?? globalThis.matchMedia?.(`(max-width: ${BP_SM}px)`);
+  return drawerMedia ?? globalThis.matchMedia?.(`(max-width: ${BP_MD}px)`);
 }
 
 export function isSidebarDrawer(): boolean {
@@ -109,11 +113,15 @@ export function setRailExpanded(open: boolean): void {
 }
 
 export function toggleRail(): void {
-  setRailExpanded(!railExpanded);
+  if (!compactRail?.matches) setRailExpanded(!railExpanded);
 }
 
 export function getRailExpanded(): boolean {
-  return railExpanded;
+  return railExpanded && !compactRail?.matches;
+}
+
+export function useCompactRail() {
+  return useSyncExternalStore(subscribe, () => !!compactRail?.matches);
 }
 
 export function useRailExpanded(): boolean {

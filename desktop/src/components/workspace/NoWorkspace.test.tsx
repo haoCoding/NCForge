@@ -59,6 +59,16 @@ const chooseButton = (el: HTMLElement) =>
   [...el.querySelectorAll("button")].find((b) => b.textContent?.includes("选择工程目录"))!;
 
 describe("NoWorkspace 目录选择", () => {
+  it("没有工程时可直接前往补丁发版，不触发选择目录", () => {
+    const navigate = vi.fn();
+    window.addEventListener("ncforge-navigate", navigate);
+    try {
+      const el = render();
+      act(() => [...el.querySelectorAll("button")].find(b => b.textContent?.includes("直接去发版"))!.click());
+      expect(navigate.mock.calls[0][0].detail).toBe("release");
+      expect(h.pickFolder).not.toHaveBeenCalled();
+    } finally { window.removeEventListener("ncforge-navigate", navigate); }
+  });
   it("可直接进入 NC 安装与检测", () => {
     const navigate = vi.fn();
     window.addEventListener("ncforge-navigate", navigate);

@@ -46,6 +46,7 @@ test("正式设置页在 560px、明暗玻璃、键盘切换与无障碍回退�
   try {
     await page.goto(origin);
     await page.locator(".app-side").getByRole("button", { name: /^设置(?:，|$)/ }).click({ timeout: 30_000 });
+    await page.getByRole("button", { name: "外观与启动", exact: true }).click();
     await page.getByRole("radiogroup", { name: "界面材质", exact: true }).waitFor();
     const material = page.getByRole("radiogroup", { name: "界面材质", exact: true });
     await material.getByRole("radio", { name: "柔光玻璃" }).click();
@@ -57,24 +58,28 @@ test("正式设置页在 560px、明暗玻璃、键盘切换与无障碍回退�
         await page.getByRole("button", { name: "关闭设置分类", exact: true }).click();
         await page.locator(".wb-tree").waitFor({ state: "hidden" });
       }
-      await page.getByRole("button", { name: "工作台布局", exact: true }).click();
+      await page.getByRole("button", { name: "应用菜单", exact: true }).click();
+      await page.getByRole("menuitem", { name: "工作台布局", exact: true }).click();
       await page.getByRole("menuitem", { name: "设置分类", exact: true }).click();
       await page.locator(".wb-settings-nav").getByRole("button", { name: "编辑器", exact: true }).click();
       await page.locator(".wb-tree").waitFor({ state: "hidden" });
       await page.locator('[role="menu"]').waitFor({ state: "hidden" });
       assert.equal(await page.getByRole("heading", { name: "编辑器", exact: true }).evaluate(n => n === document.activeElement), true);
-      await page.getByRole("button", { name: "工作台布局", exact: true }).click();
+      await page.getByRole("button", { name: "应用菜单", exact: true }).click();
+      await page.getByRole("menuitem", { name: "工作台布局", exact: true }).click();
       await page.getByRole("menuitem", { name: "设置分类", exact: true }).click();
       await page.getByRole("button", { name: "关闭设置分类", exact: true }).focus();
       await page.keyboard.press("Escape");
       await page.locator(".wb-tree").waitFor({ state: "hidden" });
-      await page.getByRole("button", { name: "工作台布局", exact: true }).click();
+      await page.getByRole("button", { name: "应用菜单", exact: true }).click();
+      await page.getByRole("menuitem", { name: "工作台布局", exact: true }).click();
       await page.getByRole("menuitem", { name: "设置分类", exact: true }).click();
       await page.locator(".wb-side-backdrop").click({ position: { x: 450, y: 80 } });
       await page.locator(".wb-tree").waitFor({ state: "hidden" });
-      await page.getByRole("button", { name: "工作台布局", exact: true }).click();
+      await page.getByRole("button", { name: "应用菜单", exact: true }).click();
+      await page.getByRole("menuitem", { name: "工作台布局", exact: true }).click();
       await page.getByRole("menuitem", { name: "设置分类", exact: true }).click();
-      await page.locator(".wb-settings-nav").getByRole("button", { name: "外观与常规", exact: true }).click();
+      await page.locator(".wb-settings-nav").getByRole("button", { name: "外观与启动", exact: true }).click();
       await page.locator(".wb-tree").waitFor({ state: "hidden" });
       await page.locator('[role="menu"]').waitFor({ state: "hidden" });
       await page.getByRole("radiogroup", { name: "明暗主题", exact: true }).getByRole("radio", { name: dark ? "深色" : "浅色" }).click();

@@ -99,7 +99,7 @@
 .rw-options div { display: flex; gap: 16px; }
 .rw-options label { gap: 5px; }
 .rw-options input { accent-color: var(--action); }
-.rw-form footer { border-top: var(--edge); padding: 19px 0 13px; margin-top: 4px; position: sticky; bottom: 0; z-index: 1; background: hsl(var(--background)); flex-wrap: wrap; }
+.rw-form footer { border-top: var(--edge); padding: 19px 0 13px; margin-top: 4px; flex: none; background: hsl(var(--background)); flex-wrap: wrap; }
 .rw-form footer > span { color: var(--sub); }
 
 /* 确认和结果 */
@@ -132,7 +132,15 @@
 .rw-row time { white-space: nowrap; }
 .rw-page .rw-form footer .ui-button:last-child { padding-inline: 17px; }
 .rw-form .rw-options small { max-width: 100%; }
-.rw-scroll:has(.rw-form) { scroll-padding-bottom: 84px; }
+/* 表单与操作区各自占位，长列表、校验提示和最后一行选项均可完整滚到视口内。 */
+.rw-scroll:has(.rw-form) { display: flex; flex-direction: column; min-height: 0; }
+.rw-main:has(.rw-form), .rw-main .rw-form { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; padding-bottom: 0; }
+.rw-main:has(.rw-form) .rw-steps { flex: none; }
+.rw-form-body { flex: 1; min-height: 0; overflow: auto; padding: 3px 5px 10px; }
+.rw-form footer { max-height: 42%; overflow: auto; }
+@media (max-height: 520px) {
+  .rw-main:has(.rw-form) .rw-steps { padding-block: 8px; }
+}
 .rw-main:has(.rw-inputs):has(.rw-options) .rw-steps { padding-block: 20px; }
 .rw-form:has(.rw-inputs) .rw-files { margin-bottom: 15px; }
 .rw-form:has(.rw-inputs) .rw-targets { margin: 6px 0 13px; }

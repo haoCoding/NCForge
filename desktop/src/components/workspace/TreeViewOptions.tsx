@@ -21,7 +21,7 @@ const REVEAL_OPTIONS: { mode: RevealMode; label: string }[] = [
 ];
 
 /**
- * 文件树的低频视图选项；自动定位的高频开关在树标题栏，三档档位在这里。
+ * 文件树菜单集中管理视图与自动定位三档选项。
  * 「压缩中间包」默认开：单链目录合成一行（对标 IDEA Compact Middle Packages / Eclipse Flat）。
  *
  * 「NC 结构视图」默认**关**，且有两处不可用：

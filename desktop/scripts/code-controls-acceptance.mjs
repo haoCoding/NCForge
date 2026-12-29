@@ -70,12 +70,15 @@ try {
     assert.equal(await page.getByRole("button", { name: "工作台布局", exact: true }).count(), 0);
     assert.equal(await page.getByRole("button", { name: "全工程搜索", exact: true }).count(), 0);
     assert.equal(await page.locator('.wb-crumb-row [data-popover="history"], .wb-crumb-row [data-popover="outline"], .wb-crumb-row .wb-minimap-toggle').count(), 0);
-    await page.getByRole("button", { name: "编译 demo 模块", exact: true }).waitFor();
+    const editorMenu = page.getByRole("button", { name: "编辑器布局", exact: true });
+    await editorMenu.click();
+    await page.getByText("当前模块：demo", { exact: true }).waitFor();
+    await page.keyboard.press("Escape");
     const shot = async name => page.screenshot({ path: fileURLToPath(new URL(`${theme}-${name}.png`, artifacts)) });
     await shot("代码总览");
     await page.locator(".wb-global-search").click();
-    await page.getByLabel("快速导航输入").fill("@");
     const dialog = page.getByRole("dialog", { name: "快速导航", exact: true });
+    await dialog.getByRole("button", { name: "文件符号", exact: true }).click();
     await dialog.getByRole("option", { name: /getName/ }).waitFor();
     await dialog.getByRole("button", { name: "只看方法", exact: true }).click();
     await page.waitForFunction(() => document.querySelectorAll('#qp-listbox [role="option"]').length === 2);
@@ -83,12 +86,14 @@ try {
     await shot("顶部符号");
     await dialog.getByLabel("快速导航输入").press("Escape");
     await left.locator(".monaco-editor").click(); await page.keyboard.press("Control+End"); await page.keyboard.type("\n// UNSAVED_SYMBOL\n");
-    await page.locator(".wb-global-search").click(); await page.getByLabel("快速导航输入").fill("@");
+    await page.locator(".wb-global-search").click();
+    await dialog.getByRole("button", { name: "文件符号", exact: true }).click();
     await dialog.getByRole("option", { name: /getName/ }).waitFor();
     await dialog.getByRole("button", { name: "固定到侧栏", exact: true }).click();
     await page.getByRole("region", { name: "文件结构", exact: true }).waitFor();
     await page.getByRole("button", { name: "编辑器布局", exact: true }).click();
     await page.getByRole("menuitemcheckbox", { name: "固定文件结构", exact: true }).click();
+    await page.getByRole("button", { name: "显示面板", exact: true }).click();
     await page.getByRole("tab", { name: "改动", exact: true }).click();
     await page.getByRole("button", { name: "本地版本", exact: true }).click();
     await page.getByRole("region", { name: "本地历史", exact: true }).waitFor();
@@ -102,7 +107,8 @@ try {
     await page.getByRole("button", { name: "恢复此版本", exact: true }).click();
     await page.getByRole("button", { name: /确认恢复/ }).click();
     await page.getByText("恢复中…", { exact: true }).waitFor();
-    assert.equal(await page.getByRole("tab", { name: "编译输出", exact: true }).isDisabled(), true);
+    assert.equal(await page.getByRole("tab", { name: "运行", exact: true }).isDisabled(), true);
+    assert.equal(await page.getByRole("button", { name: "选择运行视图", exact: true }).isDisabled(), true);
     assert.equal(await page.getByRole("button", { name: "关闭面板", exact: true }).isDisabled(), true);
     assert.equal(await page.getByRole("button", { name: "隐藏面板", exact: true }).isDisabled(), true);
     await tree.getByText("B.java", { exact: true }).dblclick();
@@ -114,7 +120,7 @@ try {
     await page.getByRole("button", { name: "编辑器布局", exact: true }).click();
     await shot("布局菜单");
     await page.getByRole("menuitem", { name: "在右组打开当前文件", exact: true }).click();
-    await page.getByRole("button", { name: "运行 NC 任务", exact: true }).click(); await shot("编译菜单"); await page.keyboard.press("Escape");
+    await editorMenu.click(); await shot("编译菜单"); await page.keyboard.press("Escape");
     for (const [width, height] of [[1280,840], [1024,640], [683,512]]) {
       await page.setViewportSize({ width, height });
       const info = await page.locator(".wb-code-surface").evaluate(element => ({ width: innerWidth, height: innerHeight, overflow: document.documentElement.scrollWidth > innerWidth,
@@ -123,7 +129,8 @@ try {
       assert.equal(info.overflow, false); assert.ok(info.reading.some(height => height >= 220)); measurements.push({ theme, ...info }); await shot(`${width}x${height}`);
     }
     await page.setViewportSize({ width:1280, height:840 });
-    await page.getByRole("button", { name: "编译 demo 模块", exact: true }).click();
+    await editorMenu.click();
+    await page.getByRole("menuitem", { name: /^编译当前模块/ }).click();
     await page.waitForFunction(() => window.controlsCompiles.length > 0);
     assert.match((await page.evaluate(() => window.controlsCompiles.at(-1))).path.replace(/\\/g, "/"), /\/demo\/A\.java$/);
     await page.close();

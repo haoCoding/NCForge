@@ -15,7 +15,8 @@ export function SvnPageSwitch({ page }: { page: SvnPage }) {
     svnSession.set({ page:next, ...(next === "history" && page !== "history" ? {historyRevision:null} : {}) });
     dock?.showDocument();
   };
-  const localPage = page === "req" || page === "patch" ? "review" : page;
+  if (page === "patch" || page === "req") return <button type="button" className="vc-btn vc-back" aria-label="返回版本控制" title="返回版本控制" onClick={() => open("review")}><Icon name="arrowLeft" size={16} /></button>;
+  const localPage = page;
   return (
     <nav className="vc-mode" aria-label="版本控制视图">
       {ITEMS.map((it) => (
@@ -33,8 +34,8 @@ export function SvnPageSwitch({ page }: { page: SvnPage }) {
       ))}
       <Menu portal width="w-44" trigger={(expanded,toggle) => <button type="button" className="vc-mode-btn" aria-label="需求审查与补丁" aria-haspopup="menu" aria-expanded={expanded} onClick={toggle}><Icon name="chevronDown" size={16}/></button>}>
         {close => <>
-          <MenuItem label="按需求审查" icon="check" checked={page === "req"} onClick={() => { close(); open("req"); }}/>
-          <MenuItem label="打包补丁" icon="package" checked={page === "patch"} onClick={() => { close(); open("patch"); }}/>
+          <MenuItem label="按需求审查" icon="check" onClick={() => { close(); open("req"); }}/>
+          <MenuItem label="打包补丁" icon="package" onClick={() => { close(); open("patch"); }}/>
         </>}
       </Menu>
     </nav>

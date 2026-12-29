@@ -196,7 +196,9 @@ try {
       `${label} SQL find reveal uses a quiet teal range highlight: ${JSON.stringify(highlights.range)}`);
     await shot(label + '-SQL查找');
     await page.keyboard.press('Escape');
-    await page.getByRole('button', {name:'导出',exact:true}).click();
+    const resultActions = page.getByRole('button', { name: '更多结果操作', exact: true });
+    await resultActions.click();
+    await page.getByRole('button', { name: '导出当前结果', exact: true }).click();
     const exportDialog = page.getByRole('dialog',{name:'导出查询结果'});
     check(await hasFill(exportDialog.locator('.dbx-transfer-scope-choice[data-selected]'), 'hsl(var(--selection-bg))'), `${label} export scope uses the selected fill`);
     await exportDialog.getByRole('button',{name:'关闭输出窗口'}).click();
@@ -241,8 +243,8 @@ try {
     check(reading.sqlOutline === 'none', `${label} SQL widget host never outlines the viewport`);
     measurements.push({ theme, material, reading });
     check(reading.surfaces.every(surface => surface.backgroundColor.startsWith('rgb(') && surface.boxShadow === 'none') &&
-      reading.radius === 14 && reading.innerRadius === 0, `${label} opaque reading surfaces share one outer perimeter`);
-    check(reading.row === 26 && reading.toolbar === 40 && reading.tabs === 36, `${label} workbench density is preserved`);
+      reading.radius === 0 && reading.innerRadius === 0 && reading.workspaceShadow === 'none', `${label} opaque reading surfaces share one flat perimeter`);
+    check(reading.row === 26 && reading.toolbar >= 40 && reading.toolbar <= 41 && reading.tabs === 36, `${label} workbench density is preserved`);
     const split = page.getByRole('separator', { name: '调整结果区高度', exact: true });
     await page.mouse.move(0, 0); await page.evaluate(() => document.activeElement?.blur());
     check(await split.evaluate(el => {
@@ -322,12 +324,16 @@ try {
     await columns.getByRole('searchbox', { name: '查找结果列' }).fill('detail_json');
     check(await columns.locator('.dbx-column-list > div').count() === 1, `${label} column layout supports searchable fields`);
     await columns.getByRole('button', { name: '完成', exact: true }).click();
-    await page.locator('.dbx-result-secondary > summary:visible').click();
+    const secondary = page.getByRole('dialog', { name: '更多结果操作', exact: true });
+    if (!await secondary.isVisible()) await resultActions.click();
     await page.getByRole('button', { name: '查询设置', exact: true }).waitFor();
-    await page.locator('.dbx-result-secondary > summary:visible').click();
-    await page.getByRole('button', { name: '放大结果区', exact: true }).click();
+    await page.keyboard.press('Escape');
+    const resultView = page.getByRole('button', { name: '结果视图设置', exact: true });
+    await resultView.click();
+    await page.getByRole('menuitem', { name: '放大结果区', exact: true }).click();
     check(!await split.isVisible(), `${label} result focus mode hides the editor splitter`);
-    await page.getByRole('button', { name: '恢复 SQL 与结果分屏', exact: true }).click();
+    await resultView.click();
+    await page.getByRole('menuitem', { name: '恢复 SQL 与结果分屏', exact: true }).click();
     await split.waitFor();
     await page.getByRole('button', { name: '筛选已加载行', exact: true }).click();
     const filter = page.getByRole('textbox', { name: '在结果中筛选', exact: true });
@@ -435,7 +441,7 @@ try {
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${label} narrow metadata drawer works without page overflow`);
     check(await page.evaluate(() => window.materialViolations.length === 0), `${label} packaged CSP has no violations`);
     await page.setViewportSize({ width: 1440, height: 900 });
-    for (const [key, name, selector] of [['files','代码','.wb-code-surface'],['svn','版本','.vc-mode'],['logs','日志','.lg-page'],['db','数据库','.dbx-console'],['meta','元数据','.meta-workbench'],['settings','设置','.wb-settings-page']]) {
+    for (const [key, name, selector] of [['files','代码','.wb-code-surface'],['svn','版本','.vc-review-document'],['logs','日志','.lg-page'],['db','数据库','.dbx-console'],['meta','元数据','.meta-workbench'],['settings','设置','.wb-settings-page']]) {
       if (key === 'logs') await page.evaluate(() => window.dispatchEvent(new CustomEvent('ncforge-navigate', { detail: 'logs' })));
       else await navigate(name);
       await page.locator('.wb-root[data-tool="' + key + '"]').waitFor(); await page.locator(selector).waitFor();
@@ -443,14 +449,14 @@ try {
       const side = page.locator('.wb-tree');
       const hasSharedSide = ['files', 'svn', 'db', 'settings'].includes(key);
       if (hasSharedSide && !await side.isVisible()) {
-        await page.getByRole('button',{name:'工作台布局',exact:true}).click();await page.getByRole('menuitem',{name:'资源侧栏',exact:true}).click();
+        await page.locator(key === 'settings' ? '.wb-settings-commandbar [aria-controls="wb-settings-categories"]' : '.wb-sidebar-trigger').click();
       }
       const shell = await page.evaluate(() => {
         const root=document.querySelector('.wb-root'), outer=root.getBoundingClientRect(), style=getComputedStyle(root);
         const inside=el=>{const r=el.getBoundingClientRect();return r.left>=outer.left-1&&r.right<=outer.right+1&&r.top>=outer.top-1&&r.bottom<=outer.bottom+1;};
         const inner=[...root.querySelectorAll('.wb-tree,.wb-main,.wb-content-frame,.wb-bottom')].filter(el=>el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden');
         const flat = shadow => shadow === 'none' || shadow.split(/,(?![^()]*\))/).every(part => part.includes('inset'));
-        return {radius:['TopLeft','TopRight','BottomRight','BottomLeft'].every(corner=>parseFloat(style['border'+corner+'Radius'])===14),shadow:style.boxShadow!=='none',clipped:style.overflow==='hidden'&&!root.contains(document.elementFromPoint(outer.left+1,outer.top+1)),inner:inner.every(el=>inside(el)&&getComputedStyle(el).borderTopLeftRadius==='0px'&&flat(getComputedStyle(el).boxShadow)),status:inside(root.querySelector('.wb-status')),outside:document.querySelector('.app-header').getBoundingClientRect().bottom<=outer.top&&document.querySelector('.app-side').getBoundingClientRect().right<=outer.left,overflow:document.documentElement.scrollWidth>innerWidth};
+        return {radius:['TopLeft','TopRight','BottomRight','BottomLeft'].every(corner=>parseFloat(style['border'+corner+'Radius'])===0),shadow:style.boxShadow==='none',clipped:style.overflow==='hidden'&&root.contains(document.elementFromPoint(outer.left+1,outer.top+1)),inner:inner.every(el=>inside(el)&&getComputedStyle(el).borderTopLeftRadius==='0px'&&flat(getComputedStyle(el).boxShadow)),status:inside(root.querySelector('.wb-status')),outside:document.querySelector('.app-header').getBoundingClientRect().bottom<=outer.top&&document.querySelector('.app-side').getBoundingClientRect().right<=outer.left,overflow:document.documentElement.scrollWidth>innerWidth};
       });
       measurements.push({theme,material,page:key,shell});
       check(shell.radius&&shell.shadow&&shell.clipped&&shell.inner&&shell.status&&shell.outside&&!shell.overflow, `${label} ${key} resources, document and status share one clipped shell`);
@@ -507,11 +513,15 @@ try {
         }), glass), `${label} ${key} workbench tabs use the selected material treatment`);
       }
       if (key === 'svn') {
+        await page.getByRole('button', { name: '更多版本控制操作', exact: true }).click();
+        await page.getByRole('menuitem', { name: '工作副本历史', exact: true }).click();
         check(await page.locator('.vc-mode .vc-mode-btn[aria-current="page"]').evaluate((el, glass) => {
           const style = getComputedStyle(el);
           if (glass) return style.borderBottomLeftRadius === style.getPropertyValue('--r-control').trim() && style.boxShadow === 'none';
           return style.borderBottomLeftRadius === '0px' && style.boxShadow.includes('inset');
         }, glass), `${label} version view uses the selected material treatment`);
+        await page.getByRole('button', { name: '本地改动', exact: true }).click();
+        await page.locator('.vc-review-document').waitFor();
       }
       await shot(label+'-'+key+'-整体外壳');
       if(key==='files') {
@@ -571,7 +581,7 @@ try {
             }));
             check(reachable, `${label} ${key} ${width}px header controls can be clicked without overlap`);
           }
-          check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&parseFloat(getComputedStyle(document.querySelector('.wb-root')).borderBottomLeftRadius)===14),`${label} ${key} ${width}px shell stays within the viewport`);
+          check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&parseFloat(getComputedStyle(document.querySelector('.wb-root')).borderBottomLeftRadius)===0),`${label} ${key} ${width}px shell stays within the viewport`);
           if(width===560)await shot(label+'-'+key+'-整体外壳-560');
         }
         await page.setViewportSize({width:1440,height:900});

@@ -75,7 +75,7 @@ export function BuildBanner({ result, onRelease }: { result: PatchBuildResult; o
         {onRelease && !rolledBack && (
           <button type="button" className="pk-link" onClick={() => onRelease(result.zipPath)}>
             <Icon name="upload" size={16} />
-            提交发版…
+            去发版
           </button>
         )}
       </div>

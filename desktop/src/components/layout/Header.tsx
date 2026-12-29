@@ -1,18 +1,15 @@
 import { useState, useEffect, memo } from "react";
-import { getStoredTheme, toggleTheme } from "../../lib/theme";
 import { getKeymap, paletteKeyLabel } from "../../lib/keymap";
-import { Button } from "../ui/button";
 import { APP_INFO } from "../../lib/about";
 import { Icon } from "../ui/icon";
 import { TitleBarControls } from "./TitleBarControls";
-import { ApplicationMenu, LayoutMenu } from "./HeaderMenus";
+import { ApplicationMenu } from "./HeaderMenus";
 import { ResourceDownloadEntry } from "../resource/ResourceDownloadEntry";
 import { WorkspaceMenu } from "./WorkspaceMenu";
 import { ServiceStatusButton } from "../workspace/ServiceStatusButton";
 import { ToolReturnEntry } from "./ToolReturnEntry";
 import { DevelopmentTaskEntry } from "../services/DevelopmentTaskEntry";
-import { useWorkspaceSelector } from "../../lib/workspaceSession";
-import { hasWorkbenchSidebar } from "../../lib/pages";
+import { usePageSidebar } from "../../hooks/usePageSidebar";
 import { toggleSide, useSideOpen } from "../../lib/layoutStore";
 
 /**
@@ -30,8 +27,7 @@ function HeaderImpl({
   onOpenPalette?: () => void;
   activeTool?: string;
 }) {
-  const [dark, setDark] = useState(() => getStoredTheme() === "dark");
-  const activePath = useWorkspaceSelector(s => s.activePath);
+  const hasSide = usePageSidebar(activeTool);
   const sideOpen = useSideOpen();
   const sideName = activeTool === "db" ? "数据库对象" : activeTool === "svn" ? "版本控制侧栏" : "资源管理器";
   // 提示里的快捷键跟随快捷键方案（设置页切换后立即变）
@@ -42,13 +38,6 @@ function HeaderImpl({
     return () => window.removeEventListener("ncforge-keymap-change", on);
   }, []);
 
-  // 主题由 lib/theme 统一管理，这里只同步图标状态
-  useEffect(() => {
-    const onTheme = (e: Event) =>
-      setDark((e as CustomEvent<"dark" | "light">).detail === "dark");
-    window.addEventListener("themechange", onTheme);
-    return () => window.removeEventListener("themechange", onTheme);
-  }, []);
 
   return (
     <header
@@ -61,10 +50,8 @@ function HeaderImpl({
         <span data-tauri-drag-region className="app-brand-name">{APP_INFO.name}</span>
       </div>
       <div className="wb-header-menus" data-tauri-drag-region="false">
-        <ApplicationMenu />
-        <span className="wb-header-divider" aria-hidden="true" />
         <WorkspaceMenu />
-        {activeTool !== "settings" && hasWorkbenchSidebar(activeTool) && <button type="button" className="wb-header-icon wb-sidebar-trigger"
+        {activeTool !== "settings" && hasSide && <button type="button" className="wb-header-icon wb-sidebar-trigger"
           aria-label={`${sideOpen ? "收起" : "展开"}${sideName}`} title={`${sideOpen ? "收起" : "展开"}${sideName}`}
           aria-controls="wb-workbench-sidebar" aria-expanded={sideOpen} onClick={toggleSide}>
           <Icon name="sidebar" size={16} />
@@ -78,23 +65,13 @@ function HeaderImpl({
         </button>}
       </div>
 
-      {/* 右侧：搜索 / 主题 / 窗口控件 */}
+      {/* 运行状态和返回入口始终可达，辅助操作集中在应用菜单 */}
       <div data-tauri-drag-region="false" className="flex shrink-0 items-center gap-1">
         <DevelopmentTaskEntry />
         <ToolReturnEntry />
         <ServiceStatusButton header />
-        <ResourceDownloadEntry />
-        {(activeTool !== "files" || !activePath) && <LayoutMenu activeTool={activeTool} />}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="wb-header-icon"
-          onClick={() => toggleTheme()}
-          title={dark ? "切换浅色主题" : "切换深色主题"}
-          aria-label={dark ? "切换浅色" : "切换深色"}
-        >
-          <Icon name={dark ? "sun" : "moon"} size={20} />
-        </Button>
+        <ResourceDownloadEntry activeOnly />
+        <ApplicationMenu activeTool={activeTool} />
 
         <TitleBarControls />
       </div>

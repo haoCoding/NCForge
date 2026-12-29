@@ -106,7 +106,6 @@ html[data-ui-density="comfortable"] :is(.vc-chip,.vc-group-head .vc-grp,.vc-proj
 .wb-root[data-tool="svn"]:has(.wb-document-surface:not([hidden]) .vc-review-document[data-focus]) :is(.wb-tree,.wb-resize-x,.wb-side-backdrop) { visibility:hidden;pointer-events:none; }
 .wb-root[data-tool="svn"]:has(.wb-document-surface:not([hidden]) .vc-history[data-workspace-history]) .wb-layout {grid-template-columns:0 0 minmax(0,1fr)!important;}
 .wb-root[data-tool="svn"]:has(.wb-document-surface:not([hidden]) .vc-history[data-workspace-history]) :is(.wb-tree,.wb-resize-x,.wb-side-backdrop) {visibility:hidden;pointer-events:none;}
-@media(max-width:1100px) { .wb-root[data-tool="svn"] .vc-heading { display:none; } }
 @media(max-width:640px) {
   .wb-root[data-tool="svn"] .wb-toolbar { padding-inline:6px; }
   .wb-root[data-tool="svn"] .vc-context-trigger { display:none; }

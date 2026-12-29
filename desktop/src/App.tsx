@@ -8,7 +8,8 @@ import {
 } from "./lib/utils";
 import { transitionPage } from "./lib/pageTransition";
 import { navigateRail, pageSideEffect } from "./lib/railNavigation";
-import { hasWorkbenchSidebar, PAGES, PAGES_BY_KEY, HOTKEY_TABS } from "./lib/pages";
+import { pageHasSidebar } from "./hooks/usePageSidebar";
+import { PAGES, PAGES_BY_KEY, HOTKEY_TABS } from "./lib/pages";
 import { requestOpenFile } from "./lib/openFileRequest";
 import { getKeymap, isWorkspaceSearch, layoutKeyOf, paletteModeOf, RAIL_KEY, WORKSPACE_SEARCH_KEY } from "./lib/keymap";
 import { toggleRail, toggleSide, useRailExpanded } from "./lib/layoutStore";
@@ -262,7 +263,7 @@ function AppContent() {
         run: () => openLinkedDialog("artifacts"),
       },
       { id: "go.dict", title: "转到：数据字典", hint: "数据库 · 数据字典", run: openDictPage },
-      { id: "view.side", title: "切换侧栏", hint: "Ctrl+B", enabled: () => hasWorkbenchSidebar(getToolReturn().activeTool), run: toggleSide },
+      { id: "view.side", title: "切换侧栏", hint: "Ctrl+B", enabled: () => pageHasSidebar(getToolReturn().activeTool), run: toggleSide },
       { id: "view.rail", title: "展开 / 收起左侧导航栏", hint: RAIL_KEY, run: toggleRail },
       { id: "view.panel", title: "切换底部面板", hint: "Ctrl+J", run: () => setSession({ panelOpen: (v) => !v }) },
       { id: "view.theme", title: "切换深色 / 浅色主题", run: () => toggleTheme() },
@@ -314,7 +315,7 @@ function AppContent() {
         e.preventDefault();
         e.stopPropagation();
         if (pm) openPalette(pm);
-        else if (lk === "side") { if (hasWorkbenchSidebar(getToolReturn().activeTool)) toggleSide(); }
+        else if (lk === "side") { if (pageHasSidebar(getToolReturn().activeTool)) toggleSide(); }
         else if (lk === "rail") toggleRail();
         else setSession({ panelOpen: (v) => !v });
         return;

@@ -101,9 +101,11 @@
   .wb-settings-layout { flex-direction:column; }
   .wb-settings-menu { width:100%; flex-direction:column; overflow:auto; padding:12px; border:0; }
   .wb-settings-menu button { white-space:nowrap; }
+  .wb-settings-body { padding:16px; }
+}
+@media(max-width:900px) {
   .wb-settings-drawer-search { display:flex; }
   .wb-settings-drawer-search:is(:hover,:focus-visible) { background:hsl(var(--accent)); color:hsl(var(--accent-foreground)); }
-  .wb-settings-body { padding:16px; }
 }
 @media(prefers-reduced-motion:reduce) {
   .wb-settings-pages > section:not([hidden]) { animation:none; }

@@ -25,13 +25,15 @@ const model = metaDetail('expense', { entities: [
 const fixture = [
   'const layoutModel=' + JSON.stringify(model) + ';',
   'const layoutEntry=' + JSON.stringify(metaEntry('expense', { displayName: '费用报销组件', attrCount: 81 })) + ';',
-  "const layoutChanges=Object.keys(window.codeFiles).map((name,i)=>({path:serviceRoot+'/'+name,rel:name,module:'demo',letter:'M',status:'modified',revision:8,isDir:false,ignored:false,mtimeMs:1000+i}));",
+  "const layoutChanges=Object.keys(window.codeFiles).map((name,i)=>({root:serviceRoot,path:serviceRoot+'/'+name,rel:name,module:'demo',letter:'M',status:'modified',revision:8,isDir:false,ignored:false,mtimeMs:1000+i}));",
   'const layoutMock=(cmd,args)=>{',
   "if(cmd==='bmf_index_scan')return {entries:[layoutEntry],roots:[],warnings:[],cached:0,elapsedMs:1};",
   "if(cmd==='bmf_doc_detail')return layoutModel;",
   "if(cmd==='bmf_validate')return [];",
+  "if(cmd==='resources_status')return [];",
+  "if(cmd==='release_envs')return {envs:[],serial:false};",
   "if(cmd==='svn_info')return {root:serviceRoot,url:'file:///layout/demo',revision:8,host:'',user:'demo',hasPassword:true,credentialSource:'saved',bridgeAlive:true};",
-  "if(cmd==='svn_status')return {changes:{groups:[{module:'demo',items:layoutChanges}],shown:layoutChanges.length,total:layoutChanges.length,ignored:0},scanned:20,generatedAtMs:Date.now(),hasConflict:false,reviewed:[]};",
+  "if(cmd==='svn_status')return {changes:{groups:[{root:serviceRoot,module:'demo',items:layoutChanges}],shown:layoutChanges.length,total:layoutChanges.length,ignored:0},scanned:20,generatedAtMs:Date.now(),hasConflict:false,reviewed:[]};",
   "if(cmd==='patch_defaults')return {workspaceRoot:serviceRoot,outDir:'D:/output',outDirSource:'config',outDirExists:true,outRoot:null,outRootCandidates:[],ncHome:'D:/NC',ncHomeModules:20};",
   "if(cmd==='patch_scan')return {root:serviceRoot,items:layoutChanges.map(c=>({path:c.path,rel:c.rel,label:c.rel,module:'demo',section:'private',pkgRel:c.rel,target:'modules/demo/META-INF/classes/nc/bs/demo',layer:{hyext:false,why:'未命中 hyext jar'},classes:[{name:c.rel.replace('.java','.class'),path:c.path.replace('.java','.class'),fresh:true}],problems:[],blocked:false,outRootUsed:'classes'})),problems:[],outRoots:['classes'],javaCount:20,classCount:20,blockedCount:0};",
   'return undefined;};',
@@ -41,6 +43,7 @@ const bootstrap = base.replace('/node_modules/@tauri-apps/api/mocks.js', '/__moc
   .replace('const tx=', serviceFixture + '\n' + codeFixture + '\n' + fixture + '\nconst tx=')
   .replace(' window.dbCalls.push({cmd,args});', ' window.dbCalls.push({cmd,args});for(const mock of [layoutMock,codeMock,serviceMock]){const result=mock(cmd,args);if(result!==undefined)return result;}')
   .replace('workspace_root:null', 'workspace_root:serviceRoot')
+  .replace("if(cmd==='db_exec_bound')", "if(cmd==='db_slot_acquire')return {slot:'1',tx:tx()};if(cmd==='db_exec_bound')")
   .replace("throw Error('DB acceptance IPC not configured: '+cmd);", 'return null;')
   .replace("const appearance=await import('/src/lib/appearance.ts');appearance.applyAppearance('glass');", '')
   .replace('/src/main.tsx', entry);
@@ -86,13 +89,15 @@ try {
     };
     try {
       await page.goto('http://127.0.0.1:' + server.address().port, { waitUntil: 'domcontentloaded' });
-      await page.getByRole('tab', { name: 'NC 服务', exact: true }).click();
-      await page.getByText('已加载 4000 行', { exact: true }).waitFor();
+      await page.getByTitle(/点击打开服务面板/).click();
+      await page.locator('.sc-log-meta').filter({ hasText: /^4000 行 ·/ }).waitFor();
       await measure('services', { body: '.sc-log-pane:not([hidden]) .sc-log-body', navigator: '.sc-services', toolbar: '.sc-run-toolbar' });
       await page.keyboard.press('Control+j');
       await navigate('db');
-      await page.locator('#dbx-conn-c').click();
-      await page.locator('#dbx-cell-0-1').waitFor();
+      await page.getByRole('button', { name: '连接数据库', exact: true }).click();
+      await page.getByRole('gridcell', { name: '甲', exact: true }).first().waitFor();
+      const databaseSidebar = page.getByRole('button', { name: '展开资源管理器', exact: true });
+      if (width <= 900) await databaseSidebar.click();
       await measure('database', { objects: '.dbx-tree', head: '.dbx-side-head' });
       if (phase === 'after') {
         await page.getByRole('button', { name: '查找数据库对象', exact: true }).click();
@@ -100,24 +105,32 @@ try {
         await page.keyboard.press('Escape');
       }
       await navigate('meta');
-      await page.getByRole('button', { name: '打开元数据资源', exact: true }).click();
+      await page.locator('.meta-workbench').waitFor();
+      const metadataDrawer = page.getByRole('button', { name: '打开元数据资源', exact: true });
+      if (await metadataDrawer.isVisible()) await metadataDrawer.click();
       await page.locator('.meta-entry').filter({ hasText: '费用报销组件' }).click();
       await page.getByRole('group', { name: '元数据工作模式' }).getByRole('button', { name: '字段', exact: true }).click();
       await page.locator('.meta-field-table [data-attr="field0"]').waitFor();
       await measure('metadata', { fields: '.meta-field-scroll', toolbar: '.meta-fields-head', main: '.meta-main' });
       if (phase === 'after') {
-        await page.getByRole('button', { name: '进入元数据专注模式', exact: true }).click();
+        await page.getByRole('button', { name: '工具', exact: true }).click();
+        await page.getByRole('menuitemcheckbox', { name: '进入元数据专注模式', exact: true }).click();
         await measure('metadata-focus', { fields: '.meta-field-scroll', main: '.meta-main' });
-        await page.getByRole('button', { name: '退出元数据专注模式', exact: true }).click();
+        await page.getByRole('button', { name: '工具', exact: true }).click();
+        await page.getByRole('menuitemcheckbox', { name: '退出元数据专注模式', exact: true }).click();
         const entity = page.getByRole('combobox', { name: '当前实体', exact: true });
         await entity.selectOption('body');
         await page.locator('.meta-field-table [data-attr="item"]').waitFor();
         await entity.selectOption('head');
       }
       await navigate('settings');
-      await page.getByRole('navigation', { name: '设置分类' }).getByRole('button', { name: '编辑器', exact: true }).click();
+      const settingsNav = page.getByRole('navigation', { name: '设置分类' });
+      await page.getByRole('heading', { name: '常用设置', exact: true }).waitFor();
+      if (!(await settingsNav.isVisible())) await page.getByRole('button', { name: '分类', exact: true }).click();
+      await settingsNav.getByRole('button', { name: '编辑器', exact: true }).click();
       await measure('settings', { page: '[data-settings-section="编辑器"]', firstRow: '[data-settings-section="编辑器"] .srow', body: '.wb-settings-body' });
-      await navigate('patch');
+      await navigate('svn');
+      await page.getByRole('button', { name: '打包补丁', exact: true }).click();
       await page.locator('.pk-list').getByText('A.java', { exact: true }).click();
       await page.locator('.pk-detail').waitFor();
       await measure('patch', { tree: '.pk-tree', detail: '.pk-detail', stage: '.pk-stage' });
@@ -128,7 +141,7 @@ try {
       }
       console.log(phase, width + 'x' + height, theme, 'passed');
     } catch (error) {
-      await page.screenshot({ path: fileURLToPath(new URL(phase + '-failure.png', artifacts)) });
+      await page.screenshot({ path: fileURLToPath(new URL(phase + '-failure.png', artifacts)), timeout: 5000 }).catch(() => {});
       throw error;
     } finally { await context.close(); }
   }

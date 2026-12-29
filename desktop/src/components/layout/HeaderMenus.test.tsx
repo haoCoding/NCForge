@@ -61,6 +61,16 @@ afterEach(() => {
 });
 
 describe("一体化标题栏真实入口", () => {
+  it("布局子菜单可以用键盘进入、返回和关闭", () => {
+    act(() => root.render(<ApplicationMenu />));
+    act(() => trigger("应用菜单").click());
+    act(() => { item("工作台布局").focus(); item("工作台布局").click(); });
+    expect(document.activeElement).toBe(item("返回应用菜单"));
+    act(() => item("返回应用菜单").click());
+    expect(document.activeElement).toBe(item("工作台布局"));
+    act(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(document.activeElement).toBe(trigger("应用菜单"));
+  });
   it("设置页布局菜单明确称为设置分类", () => {
     act(() => root.render(<LayoutMenu activeTool="settings" />));
     act(() => trigger("工作台布局").click());
@@ -75,6 +85,17 @@ describe("一体化标题栏真实入口", () => {
     act(() => item("日志排查").click());
     expect(events).toEqual(["logs"]);
     expect(document.querySelector('[role="menu"]:not([aria-hidden="true"])')).toBeNull();
+  });
+  it("收纳开发任务与组件下载，任务入口仍可打开详情", () => {
+    const show = vi.fn();
+    window.addEventListener("ncforge-development-open", show);
+    try {
+      act(() => root.render(<ApplicationMenu />));
+      act(() => trigger("应用菜单").click());
+      expect(item("组件下载与管理")).toBeTruthy();
+      act(() => item("开发任务").click());
+      expect(show).toHaveBeenCalledTimes(1);
+    } finally { window.removeEventListener("ncforge-development-open", show); }
   });
   it("应用菜单打开搜索并进入正确的命令模式", () => {
     act(() => root.render(<ApplicationMenu />));

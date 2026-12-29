@@ -3,6 +3,7 @@ import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SettingsLayout } from "./SettingsLayout";
+import { CommonSettings } from "./CommonSettings";
 import { SettingsRow } from "../ui/SettingsRow";
 import { ToggleRow } from "../ui/ToggleRow";
 import { SettingsGroup } from "./SettingsGroup";
@@ -51,6 +52,15 @@ const visiblePage = () => container.querySelector<HTMLElement>(".wb-settings-pag
 const results = () => [...container.querySelectorAll<HTMLButtonElement>(".wb-settings-result")];
 
 describe("设置中心搜索与导航", () => {
+  it.each([["查看配置", "NC 安装与检测"], ["管理环境", "发版环境"]])("常用设置的%s打开对应分类", async (action, target) => {
+    await act(async () => root.render(<SettingsLayout sections={[
+      { label: "常用设置", content: <CommonSettings /> },
+      { label: target, content: <p>配置详情</p> },
+    ]} />));
+    expect(visiblePage()?.dataset.settingsSection).toBe("常用设置");
+    await act(async () => [...visiblePage()!.querySelectorAll("button")].find(button => button.textContent === action)!.click());
+    expect(visiblePage()?.dataset.settingsSection).toBe(target);
+  });
   it("滚轮按显示顺序切换分类，保留侧栏和各页正文滚动位置", async () => {
     vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: true })));
     setSideOpen(true);
@@ -205,13 +215,14 @@ describe("设置中心搜索与导航", () => {
     expect(visiblePage()?.className).not.toContain("wb-settings-flash");
   });
   it("宽窗口选分类保留侧栏，窄窗口搜索结果定位后收起侧栏", async () => {
-    const media = vi.fn(() => ({ matches: false }));
-    vi.stubGlobal("matchMedia", media);
+    const media = { matches: false };
+    vi.stubGlobal("matchMedia", () => media);
     setSideOpen(true);
     await render();
     await act(async () => container.querySelector<HTMLButtonElement>(".wb-settings-nav button")!.click());
     expect(getSideOpen()).toBe(true);
-    media.mockReturnValue({ matches: true });
+    media.matches = true;
+    await act(async () => setSideOpen(true));
     await search("字体");
     await act(async () => results()[0].click());
     expect(getSideOpen()).toBe(false);
