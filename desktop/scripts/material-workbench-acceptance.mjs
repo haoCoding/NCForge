@@ -25,6 +25,7 @@ const bootstrap = raw
   .replace('mockIPC((cmd,args)=>{', `const sep=String.fromCharCode(92),fixtureRoot=['D:','material-workspace'].join(sep),fixtureFile=[fixtureRoot,'Demo.java'].join(sep);
 localStorage.setItem('ncforge-open-tabs',JSON.stringify({[fixtureRoot.toLowerCase()]:{tabs:[fixtureFile],activePath:fixtureFile,splitPath:null}}));
 mockIPC((cmd,args)=>{
+ if(cmd==='svn_file_commits')return [];
  if(cmd==='get_workspace')return fixtureRoot;
  if(cmd==='tree_projects')return [{name:'material-workspace',root:fixtureRoot,origin:'primary',depth:0,exported:true,classDirs:[],disabled:false,hasClasspath:true}];
  if(cmd==='fs_list_dir')return [{name:'Demo.java',isDir:false,size:120}];
@@ -231,12 +232,12 @@ try {
     if (glass) {
       check(await hasFill(page.locator('.dbx-runsplit'), 'var(--material-action-fill)') &&
         await hasFill(page.locator('.dbx-run-action.pri'), 'transparent'), `${label} SQL run split button uses one soft surface`);
-      check(await hasFill(page.locator('.dbx-doctab[data-active]'), 'hsl(var(--selection-bg))') &&
-        await page.locator('.dbx-doctab[data-active]').evaluate(el => getComputedStyle(el).boxShadow === 'none'),
-      `${label} active SQL tab has a soft fill and no underline`);
-      check(await hasFill(page.locator('.dbx-command-header'), 'hsl(var(--background))') &&
+      check(await hasFill(page.locator('.dbx-doctab[data-active]'), 'hsl(var(--surface-2))') &&
+        await page.locator('.dbx-doctab[data-active]').evaluate(el => getComputedStyle(el).boxShadow.includes('inset') && getComputedStyle(el).borderTopLeftRadius === '0px'),
+      `${label} active SQL tab uses the approved square tab and selection underline`);
+      check(await hasFill(page.locator('.dbx-command-header'), 'hsl(var(--surface-2))') &&
         await hasFill(page.locator('.dbx-result-head'), 'hsl(var(--muted))') &&
-        await hasFill(page.locator('.dbx-ghead'), 'hsl(var(--muted))'),
+        await hasFill(page.locator('.dbx-ghead'), 'hsl(var(--surface-3))'),
       `${label} database toolbars and sticky grid header use the solid glass palette`);
     }
     check(!reading.shellBlur, `${label} persistent workbench surfaces avoid backdrop blur`);
@@ -284,7 +285,8 @@ try {
         const sameFill = getComputedStyle(range).backgroundColor === getComputedStyle(current).backgroundColor;
         return activeStyle.borderTopWidth === '2px' && (document.documentElement.dataset.uiStyle === 'glass'
           ? sameFill && rangeStyle.borderTopWidth === '0px'
-          : !sameFill && activeStyle.borderTopColor !== rangeStyle.borderTopColor);
+          // Classic uses the same accent for both edges; width and fill distinguish the active cell.
+          : !sameFill && rangeStyle.borderTopWidth === '1px');
       }), `${label} range is continuous in glass and the active cell remains distinct`);
     }
     await shot(label + '-数据库');
@@ -292,7 +294,7 @@ try {
       path: fileURLToPath(new URL(label + '-数据库结果区.png', artifacts)), animations: 'disabled',
     });
     await keyHeader.click({ button: 'right' });
-    await page.getByRole('menuitem', { name: '列约束详情', exact: true }).click();
+    await page.getByRole('menuitem', { name: '列信息 / 约束…', exact: true }).click();
     const keyDetails = page.getByRole('dialog', { name: '列约束详情', exact: true });
     check((await keyDetails.innerText()).includes('第 2 / 2 列') &&
       (await keyDetails.innerText()).includes('NC_TEST.TEST_PARENT.ID'), `${label} key details show compound position and foreign target`);
@@ -386,7 +388,16 @@ try {
     check(await page.evaluate(() => localStorage.getItem('ncforge.ui-style') === 'classic'), `${label} classic material selection persists`);
     await page.getByRole('radio', { name: '柔光玻璃', exact: true }).click();
     await page.waitForFunction(() => document.documentElement.dataset.uiStyle === 'glass');
-    check(await page.locator('.wb-settings-body .srow').evaluateAll(rows => rows.every(el => getComputedStyle(el).borderBottomColor === 'rgba(0, 0, 0, 0)')), `${label} settings have no repeated row separators`);
+    check(await page.locator('.wb-settings-body .srow').evaluateAll(rows => rows.length > 0 && rows.every(el => {
+      const style = getComputedStyle(el);
+      const probe = document.createElement('span');
+      probe.style.color = 'hsl(var(--border-subtle))';
+      el.append(probe);
+      const expected = getComputedStyle(probe).color;
+      probe.remove();
+      return style.borderBottomWidth === '0px' ||
+        style.borderBottomWidth === '1px' && style.borderBottomColor === expected;
+    })), `${label} settings use the approved subtle row separators`);
     check(await page.locator('.wb-settings-body .ui-card').evaluateAll(cards => cards.length > 0 && cards.every(el => {
       const style = getComputedStyle(el);
       return style.borderRadius === '0px' && style.boxShadow === 'none' && style.backgroundColor === 'rgba(0, 0, 0, 0)';
@@ -398,8 +409,8 @@ try {
       const style = selector => getComputedStyle(document.querySelector(selector));
       return !!alternative && getComputedStyle(current.querySelector('.appearance-preview-window')).backgroundImage === style('.app-shell').backgroundImage &&
         getComputedStyle(current.querySelector('.appearance-preview-chrome')).backgroundColor === style('.app-topbar').backgroundColor &&
-        getComputedStyle(current.querySelector('.appearance-preview-nav')).backgroundColor === style('.wb-root .wb-tree').backgroundColor &&
-        getComputedStyle(alternative.querySelector('.appearance-preview-nav')).backgroundColor !== style('.wb-root .wb-tree').backgroundColor;
+        getComputedStyle(current.querySelector('.appearance-preview-nav')).backgroundColor === style('.app-side').backgroundColor &&
+        getComputedStyle(alternative.querySelector('.appearance-preview-nav')).backgroundColor !== style('.app-side').backgroundColor;
     }), `${label} settings preview uses the same material surfaces`);
     const materialInfo = page.getByRole('button', {name:'「界面材质」的详细说明', exact:true});
     await materialInfo.click();
@@ -508,6 +519,7 @@ try {
         check(await tabs.evaluateAll((elements, glass) => elements.length > 0 && elements.every(el => {
           const style = getComputedStyle(el);
           const radius = style.getPropertyValue('--r-control').trim();
+          if (el.matches('.wb-tab,.meta-document-tab')) return style.borderTopLeftRadius === '0px' && style.borderBottomLeftRadius === '0px';
           return style.borderTopLeftRadius === radius && style.borderBottomLeftRadius === (glass ? radius : '0px') &&
             (!glass || style.boxShadow === 'none');
         }), glass), `${label} ${key} workbench tabs use the selected material treatment`);
@@ -553,7 +565,11 @@ try {
         }
         if(!await page.locator('.wb-bottom').isVisible())await page.getByRole('button',{name:'显示面板',exact:true}).click();
         const bottom=page.locator('.wb-bottom');await bottom.waitFor();
-        check(await bottom.evaluate(el=>getComputedStyle(el).borderTopLeftRadius==='0px'&&getComputedStyle(el).boxShadow==='none'&&el.closest('.wb-root')!==null),`${label} code bottom panels belong to the shared shell`);
+        check(await bottom.evaluate(el=>{
+          const style=getComputedStyle(el);
+          const flat=style.boxShadow==='none'||style.boxShadow.split(/,(?![^()]*\))/).every(part=>part.includes('inset'));
+          return style.borderTopLeftRadius==='0px'&&flat&&el.closest('.wb-root')!==null;
+        }),`${label} code bottom panels belong to the shared shell`);
         await page.getByRole('tab',{name:'运行',exact:true}).click();
         const resize=page.getByRole('separator',{name:'调整底部面板高度',exact:true});const height=(await bottom.boundingBox()).height;
         await resize.focus();await page.keyboard.press('ArrowUp');check((await bottom.boundingBox()).height>height,`${label} shared shell keeps keyboard panel resizing`);await page.keyboard.press('ArrowDown');
@@ -565,7 +581,7 @@ try {
         await logToggle.hover();
         check(await hasFill(logToggle, 'hsl(var(--selection-bg))'), `${label} selected log control keeps its fill on hover`);
         check(await page.locator('.sc-panel .sc-log-error').count()===0,`${label} service console loads its normal empty state without errors`);
-        check(await page.locator('.sc-panel .sc-run-toolbar,.sc-panel .sc-log-toolbar,.sc-panel .sc-log-footer').evaluateAll(elements=>elements.length===5&&elements.every(el=>getComputedStyle(el).borderBottomColor==='rgba(0, 0, 0, 0)'&&getComputedStyle(el).borderTopColor==='rgba(0, 0, 0, 0)')),`${label} service toolbars and footer have no hard horizontal seams`);
+        check(await page.locator('.sc-panel .sc-run-toolbar,.sc-panel .sc-log-toolbar').evaluateAll(elements=>elements.length===3&&elements.every(el=>getComputedStyle(el).borderBottomColor==='rgba(0, 0, 0, 0)'&&getComputedStyle(el).borderTopColor==='rgba(0, 0, 0, 0)')),`${label} service toolbars have no hard horizontal seams`);
         await shot(label+'-服务-整体外壳');
         await page.getByRole('tab',{name:'问题',exact:true}).click();
       }

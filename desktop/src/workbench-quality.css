@@ -69,7 +69,8 @@ html:not([data-material-preview="current"])[data-ui-style="classic"] .app-shell 
   content: none;
 }
 html:not([data-material-preview="current"])[data-ui-style] .app-shell .wb-root { box-shadow: var(--workbench-e1); }
-html:not([data-material-preview="current"])[data-ui-style] .app-shell :is(.wb-tree, .wb-root[data-tool="db"] .wb-tree:has(.dbx-side), .meta-resource-panel, .meta-side) {
+/* Keep this shared rule below the material-specific overrides in specificity. */
+html:not([data-material-preview="current"])[data-ui-style] .app-shell :is(.wb-tree, .meta-resource-panel, .meta-side) {
   background: var(--material-resource); box-shadow: var(--material-sidebar-edge); border-color: transparent;
 }
 html:not([data-material-preview="current"])[data-ui-style="glass"] .app-shell :is(.wb-tree, .wb-root[data-tool="db"] .wb-tree:has(.dbx-side)) {

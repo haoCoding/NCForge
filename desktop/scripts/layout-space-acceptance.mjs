@@ -96,8 +96,8 @@ try {
       await navigate('db');
       await page.getByRole('button', { name: '连接数据库', exact: true }).click();
       await page.getByRole('gridcell', { name: '甲', exact: true }).first().waitFor();
-      const databaseSidebar = page.getByRole('button', { name: '展开资源管理器', exact: true });
-      if (width <= 900) await databaseSidebar.click();
+      const databaseSidebar = page.getByRole('button', { name: '展开数据库对象', exact: true });
+      if (await databaseSidebar.isVisible()) await databaseSidebar.click();
       await measure('database', { objects: '.dbx-tree', head: '.dbx-side-head' });
       if (phase === 'after') {
         await page.getByRole('button', { name: '查找数据库对象', exact: true }).click();
