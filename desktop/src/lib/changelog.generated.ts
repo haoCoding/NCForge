@@ -4,6 +4,19 @@ import type { ChangelogEntry } from "./about";
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "0.9.2",
+    "date": "2026-12-30",
+    "items": [
+      {
+        "category": "feat",
+        "text": "在补丁发版第二步直接选择是否重启服务"
+      }
+    ],
+    "summary": [
+      "补丁发版第二步可直接选择「仅发版」或「发版并重启」，默认仅发版。"
+    ]
+  },
+  {
     "version": "0.9.1",
     "date": "2026-12-29",
     "items": [
