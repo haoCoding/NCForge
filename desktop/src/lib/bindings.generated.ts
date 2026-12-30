@@ -10,13 +10,16 @@
 /** src-tauri/src/config.rs:25 · 枚举 */
 export type ShadowMode = "flat" | "single";
 
-/** src-tauri/src/ftp/store.rs:15 · 枚举 */
+/** src-tauri/src/ftp/store.rs:16 · 枚举 */
 export type FtpProtocol = "ftp" | "ftps" | "sftp";
 
-/** src-tauri/src/ftp/store.rs:37 · 枚举 */
+/** src-tauri/src/ftp/store.rs:38 · 枚举 */
 export type FtpEncoding = "auto" | "utf8" | "gbk";
 
-/** src-tauri/src/ftp/store.rs:86 · 枚举 */
+/** src-tauri/src/ftp/store.rs:96 · 枚举 */
+export type FtpQuickTarget = "today" | "home" | "current";
+
+/** src-tauri/src/ftp/store.rs:110 · 枚举 */
 export type FtpConflict = "ask" | "overwrite" | "skip";
 
 /** src-tauri/src/md_dict/browse.rs:327 · 枚举 */
@@ -125,7 +128,7 @@ export interface DbConnConfig {
   initSql: string;
 }
 
-/** src-tauri/src/ftp/store.rs:48 · response */
+/** src-tauri/src/ftp/store.rs:49 · response */
 export interface FtpServer {
   id: string;
   name: string;
@@ -136,11 +139,14 @@ export interface FtpServer {
   root: string;
   localDir: string;
   encoding: "auto" | "utf8" | "gbk";
+  uploadSuffix: string;
+  todayDir: boolean;
+  quickTarget: "today" | "home" | "current";
   passwordDpapi: string | null;
   fingerprint: string | null;
 }
 
-/** src-tauri/src/ftp/store.rs:98 · response */
+/** src-tauri/src/ftp/store.rs:122 · response */
 export interface FtpConfig {
   servers: FtpServer[];
   conflict: "ask" | "overwrite" | "skip";

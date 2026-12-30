@@ -3,14 +3,15 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
+import { Switch } from "../ui/switch";
 import { InlineNotice } from "../ui/notice";
 import { SettingsChoice } from "../ui/SettingsChoice";
 import { SERVERS_KEY, forgetDirs } from "../../hooks/useFtp";
 import { releaseErrorText } from "../../lib/release";
 import { pickFolder, pickFolderError } from "../../lib/folderPicker";
 import {
-  DEFAULT_PORT, ftpServerSave, ftpServerTest, hasPassword,
-  type FtpEncoding, type FtpProtocol, type FtpServer, type FtpServerInput,
+  DEFAULT_PORT, ftpServerSave, ftpServerTest, hasPassword, renderSuffix,
+  type FtpEncoding, type FtpProtocol, type FtpQuickTarget, type FtpServer, type FtpServerInput,
 } from "../../lib/ftp";
 
 type Form = Omit<FtpServerInput, "id" | "port" | "password"> & { port: string; password: string };
@@ -23,7 +24,8 @@ export function FtpServerDialog({ server, onClose }: { server: FtpServer | null;
   const qc = useQueryClient();
   const [form, setForm] = useState<Form>({
     name: server?.name ?? "", protocol: server?.protocol ?? "sftp", host: server?.host ?? "", port: String(server?.port ?? 22),
-    user: server?.user ?? "", password: "", root: server?.root ?? "/", localDir: server?.localDir ?? "", encoding: server?.encoding ?? "auto", fingerprint: server?.fingerprint ?? null,
+    user: server?.user ?? "", password: "", root: server?.root ?? "/", localDir: server?.localDir ?? "", encoding: server?.encoding ?? "auto",
+    uploadSuffix: server?.uploadSuffix ?? "", todayDir: server?.todayDir ?? true, quickTarget: server?.quickTarget ?? "today", fingerprint: server?.fingerprint ?? null,
   });
   const [busy, setBusy] = useState<"test" | "save" | null>(null);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
@@ -63,7 +65,7 @@ export function FtpServerDialog({ server, onClose }: { server: FtpServer | null;
       setBusy(null);
     }
   };
-  const field = (key: "name" | "host" | "port" | "user" | "password" | "root", label: string, hint?: string) => <label className="flex flex-col gap-1 text-sm">{label}
+  const field = (key: "name" | "host" | "port" | "user" | "password" | "root" | "uploadSuffix", label: string, hint?: string) => <label className="flex flex-col gap-1 text-sm">{label}
     <Input type={key === "password" ? "password" : "text"} value={form[key]} spellCheck={false} autoComplete="off" disabled={!!busy}
       inputMode={key === "port" ? "numeric" : undefined} onChange={(e) => change({ [key]: e.target.value })} />
     {hint && <span className="text-xs text-muted-foreground">{hint}</span>}</label>;
@@ -86,7 +88,7 @@ export function FtpServerDialog({ server, onClose }: { server: FtpServer | null;
       <div className="grid grid-cols-[1fr_96px] gap-2">{field("host", "主机")}{field("port", "端口")}</div>
       {field("user", "用户名")}
       {field("password", "密码", `${server && hasPassword(server) ? "留空 = 保留已保存的密码；" : ""}用 Windows 当前用户加密保存，换电脑或换账号要重新填`)}
-      {field("root", "默认目录", "第一次打开这个 FTP 时右栏进入的目录；一键上传和「今天」按钮用它下面的 年-月-日 目录")}
+      {field("root", "默认目录", "第一次打开这个 FTP 时右栏进入的目录；「今天」按钮进入它下面的 年-月-日 目录")}
       <div className="flex flex-col gap-1 text-sm">本地默认目录
         <div className="flex gap-2">
           <Input aria-label="本地默认目录" value={form.localDir} placeholder="不填 = 用户目录" spellCheck={false} autoComplete="off" disabled={!!busy}
@@ -94,8 +96,25 @@ export function FtpServerDialog({ server, onClose }: { server: FtpServer | null;
           <Button variant="outline" className="shrink-0" disabled={!!busy} onClick={() => void pickFolder({ title: "选择本地默认目录", defaultPath: form.localDir || undefined })
             .then((d) => d && change({ localDir: d }), (e) => setResult({ ok: false, text: pickFolderError(e) }))}>选择…</Button>
         </div>
-        <span className="text-xs text-muted-foreground">第一次打开这个 FTP 时左栏进入的目录，左栏的「默认目录」按钮也回到这里</span>
+        <span className="text-xs text-muted-foreground">第一次打开这个 FTP 时左栏进入的目录，左栏的「默认目录」和「今天」按钮也用它</span>
       </div>
+      <div className="flex items-start justify-between gap-3 text-sm">
+        <div className="flex flex-col gap-1">启用今天目录
+          <span className="text-xs text-muted-foreground">开启：两栏工具栏显示「今天」按钮，进入「默认目录/年-月-日」（如 /patch/2026-12-30，没有就自动建），一键上传目录可以选「今天目录」。关闭：不显示「今天」按钮，一键上传不能选今天目录。</span>
+        </div>
+        <Switch ariaLabel="启用今天目录" checked={form.todayDir} disabled={!!busy} onChange={(todayDir) => change({ todayDir, ...(!todayDir && form.quickTarget === "today" ? { quickTarget: "home" } : {}) })} />
+      </div>
+      <div className="flex flex-col gap-1 text-sm">
+        <div className="flex items-center justify-between">一键上传目录
+          <SettingsChoice label="一键上传目录" value={form.quickTarget} disabled={!!busy}
+            options={[...(form.todayDir ? [{ value: "today", label: "今天目录" }] : []), { value: "home", label: "默认目录" }, { value: "current", label: "当前目录" }]}
+            onChange={(v) => change({ quickTarget: v as FtpQuickTarget })} />
+        </div>
+        <span className="text-xs text-muted-foreground">FTP 页上方拖放区传到哪里：今天目录 = 默认目录/年-月-日（要先启用今天目录）；默认目录 = 上面填的默认目录；当前目录 = 右栏正在看的目录</span>
+      </div>
+      {field("uploadSuffix", "上传文件名后缀", form.uploadSuffix
+        ? `上传时加在扩展名前，如 补丁${renderSuffix(form.uploadSuffix)}.zip`
+        : "不填 = 不改名。如 _张三_YYYY-MM-DD，上传时加在每个文件的扩展名前；YYYY MM DD HH mm ss 换成当前时间")}
       {form.protocol !== "sftp" && <div className="flex items-center justify-between text-sm">文件名编码
         <SettingsChoice label="文件名编码" value={form.encoding} disabled={!!busy}
           options={[{ value: "auto", label: "自动" }, { value: "utf8", label: "UTF-8" }, { value: "gbk", label: "GBK" }]}

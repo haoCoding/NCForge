@@ -94,6 +94,8 @@ pub struct Job {
     pub pick: Pick,
     pub to_dir: String,
     pub rule: Rule,
+    /// 上传时插在每个文件扩展名前的后缀（已渲染），下载不用。
+    pub suffix: String,
 }
 
 /// 队列变化通知到哪里：应用里是前端事件 + 桌面通知，测试里什么也不做。
@@ -327,7 +329,7 @@ enum Ev {
 }
 
 fn run_up(r: &mut dyn Remote, job: &Job, on: &mut dyn FnMut(Ev) -> bool) -> Result<(), AppError> {
-    let plan = plan_up(&job.from_dir, &job.pick.name)?;
+    let plan = plan_up(&job.from_dir, &job.pick.name, &job.suffix)?;
     on(Ev::Totals(plan.files.len(), plan.bytes()));
     for d in &plan.dirs {
         let path = join(&job.to_dir, d);
@@ -638,10 +640,46 @@ mod tests {
                 policy,
                 overwrite: HashSet::new(),
             },
+            suffix: String::new(),
         }
     }
 
     const T: &str = "/patch/7691_采购.zip";
+
+    #[test]
+    fn 上传后缀_文件都加_文件夹名不变_查同名用加了后缀的名字() {
+        let local = scratch();
+        std::fs::create_dir_all(local.join("旧版本/子")).unwrap();
+        std::fs::write(local.join("旧版本/子/b.txt"), b"bb").unwrap();
+        std::fs::write(local.join("7691_采购.zip"), b"PK").unwrap();
+        let l = local.to_string_lossy().into_owned();
+        let mut mem = Mem::default();
+        mem.dirs.insert("/patch".into());
+        mem.files
+            .insert("/patch/7691_采购_张三.zip".into(), b"old".to_vec());
+        let picks = [Pick {
+            name: "7691_采购.zip".into(),
+            is_dir: false,
+        }];
+        let found = conflicts(&mut mem, Direction::Up, &l, &picks, "/patch", "_张三").unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].rel, "7691_采购_张三.zip");
+        for name in ["旧版本", "7691_采购.zip"] {
+            let mut j = job(
+                Direction::Up,
+                &l,
+                name,
+                name == "旧版本",
+                "/patch",
+                FtpConflict::Overwrite,
+            );
+            j.suffix = "_张三".into();
+            run_up(&mut mem, &j, &mut |_| true).unwrap();
+        }
+        assert_eq!(mem.files["/patch/旧版本/子/b_张三.txt"], b"bb");
+        assert_eq!(mem.files["/patch/7691_采购_张三.zip"], b"PK");
+        assert!(!mem.files.contains_key("/patch/7691_采购.zip"));
+    }
 
     #[test]
     fn 先传临时名再改名_不留临时文件() {
@@ -713,7 +751,7 @@ mod tests {
             name: "旧版本".into(),
             is_dir: true,
         }];
-        let found = conflicts(&mut mem, Direction::Up, &l, &picks, "/patch").unwrap();
+        let found = conflicts(&mut mem, Direction::Up, &l, &picks, "/patch", "").unwrap();
         assert_eq!(
             found.iter().map(|c| c.rel.as_str()).collect::<Vec<_>>(),
             ["旧版本/a.txt"]

@@ -7,7 +7,7 @@ import type { FtpConfig, FtpConflict, FtpProtocol, FtpServer } from "./bindings.
  * 文件操作只传「目录 + 名字」，路径由后端拼并校验。
  * 环境配置的类型由 Rust 的 `ftp/store.rs` 生成。
  */
-export type { FtpConfig, FtpConflict, FtpEncoding, FtpProtocol, FtpServer } from "./bindings.generated";
+export type { FtpConfig, FtpConflict, FtpEncoding, FtpProtocol, FtpQuickTarget, FtpServer } from "./bindings.generated";
 
 /** 后端只回密文占位：有值就是存过密码。 */
 export const hasPassword = (s: FtpServer) => s.passwordDpapi != null;
@@ -79,7 +79,8 @@ export const ftpRename = (serverId: string, dir: string, from: string, to: strin
 export const ftpCount = (serverId: string, dir: string, picks: Pick[]) => invoke<number>("ftp_count", { serverId, dir, picks });
 export const ftpDelete = (serverId: string, dir: string, picks: Pick[]) => invoke<void>("ftp_delete", { serverId, dir, picks });
 
-export interface TransferRequest { serverId: string; direction: Direction; fromDir: string; picks: Pick[]; toDir: string }
+/** `suffix`：渲染好的上传文件名后缀，查同名和入队必须传同一个值。 */
+export interface TransferRequest { serverId: string; direction: Direction; fromDir: string; picks: Pick[]; toDir: string; suffix: string }
 export const ftpConflicts = (req: TransferRequest) => invoke<Conflict[]>("ftp_conflicts", { req });
 export const ftpEnqueue = (req: TransferRequest, overwrite: string[]) => invoke<Transfer[]>("ftp_enqueue", { req, overwrite });
 export const ftpTransfers = () => invoke<Transfer[]>("ftp_transfers");
@@ -102,10 +103,24 @@ export const remoteHome = (s: { root: string }) => s.root || "/";
 /** 今天的目录（一键上传和「今天」按钮用）：默认目录/年-月-日，如 /patch/2026-12-30。按本机日期算。 */
 export const datedDir = (s: { root: string }, now = new Date()) => `${s.root}/${todayName(now)}`;
 
+/** 一键上传选了今天目录或默认目录时的目标（当前目录由右栏决定）。 */
+export const quickDir = (s: { root: string; todayDir: boolean; quickTarget: string }, now = new Date()) =>
+  (s.quickTarget === "today" && s.todayDir ? datedDir(s, now) : remoteHome(s));
+
 /** 今天的目录名：年-月-日。本地栏的「今天」按钮把它交给后端拼到本地默认目录下。 */
 export function todayName(now = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+/** 上传文件名后缀：模板里的 YYYY MM DD HH mm ss 换成本机当前时间，如 `_张三_YYYY-MM-DD` → `_张三_2026-12-30`。 */
+export function renderSuffix(pattern: string, now = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const parts: Record<string, string> = {
+    YYYY: String(now.getFullYear()), MM: pad(now.getMonth() + 1), DD: pad(now.getDate()),
+    HH: pad(now.getHours()), mm: pad(now.getMinutes()), ss: pad(now.getSeconds()),
+  };
+  return pattern.replace(/YYYY|MM|DD|HH|mm|ss/g, (token) => parts[token]);
 }
 
 /** 进入子目录。本地栏的空路径是盘符列表，里面的名字（`D:\`）本身就是路径。 */
