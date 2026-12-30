@@ -30,12 +30,14 @@ function settings() {
 function Toolbar({
   history,
   change,
+  clear,
   disabled,
   config,
 }: {
   config: ReleaseEnvs;
   history: boolean;
   change: (filter: RecordFilter | null) => void;
+  clear?: () => void;
   disabled: boolean;
 }) {
   const [menu, setMenu] = useState(false);
@@ -93,8 +95,14 @@ function Toolbar({
               }}
             >
               <Icon name="power" />
-              重启测试环境
+              单独重启测试环境
             </Button>
+            {clear && (
+              <Button variant="ghost" disabled={disabled} onClick={() => { setMenu(false); clear(); }}>
+                <Icon name="trash" />
+                清空补丁包
+              </Button>
+            )}
           </div>
         )}
       </div>
@@ -134,7 +142,13 @@ function Workbench({ config }: { config: ReleaseEnvs }) {
   const ask = () => setReview(true);
   return (
     <>
-      <Toolbar config={config} history={!!history} change={change} disabled={busy} />
+      <Toolbar
+        config={config}
+        history={!!history}
+        change={change}
+        disabled={busy || picking}
+        clear={hasRows && !history && !results ? reset : undefined}
+      />
       <ReleaseWaitBanner wait={wait.wait} onDismiss={wait.dismiss} onCancel={wait.cancel} />
       <div ref={scroll} className="rw-scroll">
         {history ? (

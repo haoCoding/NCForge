@@ -72,9 +72,11 @@ it("确认后才发出请求，保留默认值，重试只发给明确未建单�
   await render();
   await click("选择补丁包");
   expect(document.querySelector("textarea")?.value).toBe("采购");
-  await click("下一步，核对环境（3）");
+  await click("下一步，核对");
   expect(submissions()).toHaveLength(0);
-  await click("确认提交");
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain("核对 3 个环境");
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain("不重启服务");
+  await click("确认发版");
   expect(submissions()).toEqual([
     {
       memo: "采购",
@@ -91,11 +93,60 @@ it("确认后才发出请求，保留默认值，重试只发给明确未建单�
   expect(button("仅重试失败环境")).toBeUndefined();
   expect(document.body.textContent).toContain("回复c");
 });
+it("单环境直接选择重启，返回修改保留选择，确认后才随补丁提交", async () => {
+  await render();
+  await click("选择补丁包");
+  await click("环境a");
+  expect(document.body.textContent).not.toContain("高级设置");
+  const cards = document.querySelectorAll<HTMLLabelElement>('[role="radiogroup"] label');
+  expect(cards).toHaveLength(2);
+  expect(cards[0].querySelector("input")?.checked).toBe(true);
+  expect(cards[1].textContent).toContain("发版并重启");
+  await act(async () => cards[1].click());
+  expect(document.body.textContent).toContain("生产环境会拒绝重启请求");
+  await click("下一步，核对");
+  const dialog = document.querySelector('[role="dialog"]');
+  expect(dialog?.textContent).toContain("上线并重启测试服务");
+  expect(dialog?.textContent).toContain("重启期间");
+  expect(dialog?.textContent).not.toContain("环境b");
+  await click("返回修改");
+  expect(cards[1].querySelector("input")?.checked).toBe(true);
+  expect(submissions()).toHaveLength(0);
+  await click("下一步，核对");
+  await click("确认发版并重启");
+  expect(submissions()).toMatchObject([{ restart: true, serial: false, rows: [{ path: zip, envId: "a" }] }]);
+  expect(calls.mock.calls.some(([cmd]) => cmd === "release_restart")).toBe(false);
+});
+it("多环境可独立设置发送方式，重试只对失败的环境请求重启", async () => {
+  await render();
+  await click("选择补丁包");
+  await act(async () => document.querySelectorAll<HTMLLabelElement>('[role="radiogroup"] label')[1].click());
+  await act(async () => document.querySelector<HTMLButtonElement>(".rw-more")!.click());
+  await act(async () => document.querySelectorAll<HTMLInputElement>('[name="rw-mode"]')[1].click());
+  await click("下一步，核对");
+  await click("确认发版并重启");
+  expect(submissions()[0]).toMatchObject({ restart: true, serial: true });
+  await click("仅重试失败环境");
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain("上线并重启测试服务");
+  await click("确认重试并重启");
+  expect(submissions()[1]).toMatchObject({ restart: true, serial: true, rows: [{ envId: "b" }] });
+});
+it("清空只在有草稿的更多操作里，重新选包默认不重启", async () => {
+  await render();
+  await click("选择补丁包");
+  await act(async () => document.querySelectorAll<HTMLLabelElement>('[role="radiogroup"] label')[1].click());
+  expect(button("清空补丁包")).toBeUndefined();
+  await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="更多操作"]')!.click());
+  expect(button("单独重启测试环境")).toBeTruthy();
+  await click("清空补丁包");
+  await click("选择补丁包");
+  expect(document.querySelector('[role="radiogroup"] input:checked')?.parentElement?.textContent).toContain("仅发版");
+});
 it("失败环境被改到另一台服务器后，旧发版单不能重试到新地址", async () => {
   await render();
   await click("选择补丁包");
-  await click("下一步，核对环境（3）");
-  await click("确认提交");
+  await click("下一步，核对");
+  await click("确认发版");
   expect(button("仅重试失败环境").disabled).toBe(false);
   await act(async () => {
     client.setQueryData(RELEASE_ENVS_KEY, {

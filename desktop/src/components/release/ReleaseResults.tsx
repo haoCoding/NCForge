@@ -3,20 +3,20 @@ import { baseName } from "../../lib/workspace";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
+import { RestartHint } from "./ReleaseForm";
 
 /** 环境没有生产标记，不能从名称推断安全性。所有提交都列出实际分组供用户核对。 */
 export function ReleaseReview({ draft, close }: { draft: ReleaseDraft; close: () => void }) {
   const { targets, sending, results, restart } = draft;
+  const confirmLabel = (results ? "确认重试" : "确认发版") + (restart ? "并重启" : "");
   return (
     <ConfirmDialog
-      title={results ? "仅重试以下环境？" : "确认提交发版？"}
+      title={results ? "仅重试以下环境？" : confirmLabel + "？"}
       variant={restart ? "destructive" : "default"}
-      description={
-        restart ? "本次还会请求上线并重启测试环境。请核对服务器和补丁包。" : "请核对目标服务器和补丁包，尤其是生产环境。"
-      }
+      description={targets.length > 1 && `请逐一核对 ${targets.length} 个环境及其补丁包，可滚动查看完整列表。`}
       confirmDisabled={!!draft.problem || !targets.length}
-      cancelLabel="返回检查"
-      confirmLabel={results ? "确认重试" : "确认提交"}
+      cancelLabel={results ? "返回结果" : "返回修改"}
+      confirmLabel={confirmLabel}
       onCancel={close}
       onConfirm={() => {
         close();
@@ -39,6 +39,11 @@ export function ReleaseReview({ draft, close }: { draft: ReleaseDraft; close: ()
           </section>
         ))}
       </div>
+      <div className="rw-check-action">
+        <span>发版后操作</span>
+        <b><Icon name={restart ? "refresh" : "upload"} />{restart ? "上线并重启测试服务" : "不重启服务"}</b>
+      </div>
+      {restart && <RestartHint />}
     </ConfirmDialog>
   );
 }

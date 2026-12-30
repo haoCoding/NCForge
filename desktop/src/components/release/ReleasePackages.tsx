@@ -124,7 +124,7 @@ export function ReleasePackages({ draft, envs, hover }: { draft: ReleaseDraft; e
           ))}
         </div>
       )}
-      {!!targets.length && (
+      {(warn || (many && targets.length > 0)) && (
         <div className={"rw-targets" + (warn ? " warn" : "")}>
           <Icon name={warn ? "alertTriangle" : "check"} />
           <span>
